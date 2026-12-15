@@ -1,0 +1,175 @@
+# 🚀 AetherChat — AI Chatbot Application
+
+AetherChat is a modern, high-performance full-stack AI Chatbot application built with a **React (Vite)** frontend, a **FastAPI (Python)** backend, **SQLite** for persisting conversation logs, and **Google Gemini API (`gemini-1.5-flash`)** for real-time streaming AI responses.
+
+---
+
+## 📐 System Architecture & Workflow
+
+### Application Flow Diagram
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User / Browser
+    participant React as React Frontend (Vite)
+    participant FastAPI as FastAPI Backend (Port 8000)
+    participant DB as SQLite Database (chatbot.db)
+    participant Gemini as Google Gemini API
+
+    User->>React: Enters prompt or clicks starter card
+    React->>FastAPI: POST /api/sessions/{session_id}/stream (prompt)
+    FastAPI->>DB: Save User Message (role: 'user')
+    FastAPI->>DB: Retrieve Chat History for Session
+    FastAPI->>Gemini: Start chat session & call send_message_stream()
+    
+    loop Real-Time Server-Sent Events (SSE)
+        Gemini-->>FastAPI: Stream response chunk
+        FastAPI-->>React: EventSource stream token chunk (`data: {"text": "..."}`)
+        React-->>User: Append chunk to message bubble (Word-by-word render)
+    end
+
+    FastAPI->>DB: Save complete Assistant Response (role: 'model')
+```
+
+---
+
+## 🛠️ Technology Stack
+
+| Layer | Technology | Key Dependencies |
+| :--- | :--- | :--- |
+| **Frontend** | React 19 + Vite | `lucide-react`, `react-markdown`, CSS Variables (Glassmorphism) |
+| **Backend** | Python 3.14 + FastAPI | `uvicorn`, `sqlalchemy`, `google-generativeai`, `pydantic`, `python-dotenv` |
+| **Database** | SQLite | Managed via SQLAlchemy ORM with cascade deletion |
+| **AI Model** | Google Gemini | `gemini-1.5-flash` with system prompt customization |
+
+---
+
+## 📂 Directory Structure
+
+```text
+wise-darwin/
+├── backend/
+│   ├── venv/                 # Python Virtual Environment
+│   ├── database.py           # SQLAlchemy SQLite Engine & Models
+│   ├── main.py               # FastAPI Endpoints & SSE Streaming Generator
+│   ├── requirements.txt      # Backend dependencies
+│   ├── test_db.py            # Database integrity unit tests
+│   ├── .env                  # API Key Environment variables (create from .env.template)
+│   └── .env.template         # Environment template
+├── frontend/
+│   ├── node_modules/         # React dependencies
+│   ├── src/
+│   │   ├── App.jsx           # Main Chat Interface & EventSource Reader
+│   │   ├── index.css         # Glassmorphism dark mode stylesheet
+│   │   └── main.jsx          # React entry point
+│   ├── package.json          # Node dependencies & scripts
+│   ├── postcss.config.js     # PostCSS local override
+│   └── vite.config.js        # Vite configuration
+└── README.md                 # Project documentation & setup guide
+```
+
+---
+
+## 🗄️ Database Schema
+
+The SQLite database (`chatbot.db`) consists of two main tables linked via foreign key with `CASCADE` delete:
+
+1. **`chat_sessions`**:
+   * `id` (`String`, Primary Key): Unique UUID for each conversation.
+   * `title` (`String`): Auto-generated summary title (from first user message).
+   * `system_instruction` (`Text`, Nullable): Custom persona instructions.
+   * `created_at` (`DateTime`): Timestamp.
+
+2. **`messages`**:
+   * `id` (`Integer`, Primary Key): Auto-incrementing message ID.
+   * `session_id` (`String`, Foreign Key): References `chat_sessions.id`.
+   * `role` (`String`): `'user'` or `'model'`.
+   * `content` (`Text`): Message content / Markdown text.
+   * `created_at` (`DateTime`): Timestamp.
+
+---
+
+## 🚦 How to Run the Application
+
+### 1. Prerequisites
+* **Node.js** (v18 or higher)
+* **Python** (v3.10 or higher)
+* **Gemini API Key** (Free from [Google AI Studio](https://aistudio.google.com/))
+
+---
+
+### 2. Backend Setup & Launch
+
+1. Open a terminal and navigate to the `backend` folder:
+   ```powershell
+   cd backend
+   ```
+
+2. Create your `.env` configuration file:
+   ```powershell
+   # Copy template to .env
+   cp .env.template .env
+   ```
+   Open `.env` and insert your Gemini API Key:
+   ```ini
+   GEMINI_API_KEY=AIzaSyYourActualKeyHere...
+   ```
+
+3. Run the FastAPI backend server:
+   ```powershell
+   .\venv\Scripts\uvicorn main:app --reload
+   ```
+   *The backend will launch at `http://127.0.0.1:8000`.*
+
+---
+
+### 3. Frontend Setup & Launch
+
+1. Open a **second terminal** window and navigate to the `frontend` folder:
+   ```powershell
+   cd frontend
+   ```
+
+2. Start the Vite development server:
+   ```powershell
+   npm run dev
+   ```
+
+3. Open your browser and go to:
+   ```text
+   http://localhost:5173
+   ```
+
+---
+
+## 🔌 API Endpoints Reference
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/` | Root API welcome message |
+| `GET` | `/api/health` | Check backend health & API key configuration |
+| `GET` | `/api/sessions` | List all historical chat sessions (ordered by latest) |
+| `POST` | `/api/sessions` | Create a new chat session (accepts optional `system_instruction`) |
+| `DELETE` | `/api/sessions/{session_id}` | Delete a session and all its stored messages |
+| `GET` | `/api/sessions/{session_id}/messages` | Retrieve message history for a specific session |
+| `POST` | `/api/sessions/{session_id}/stream` | Stream AI response tokens via Server-Sent Events (SSE) |
+
+---
+
+## ✨ Features Included
+
+* ⚡ **Word-by-Word Response Streaming**: Tokens stream directly to the chat bubble as they generate.
+* 🔍 **Sidebar Search & Filtering**: Search bar to instantly filter conversation history by title or keyword.
+* 🖼️ **Image Lightbox Modal**: Click any attached message image to view it in a full-screen, centered glassmorphism lightbox popup.
+* 📸 **Image Upload & Vision Analysis**: Drag-and-drop or attach images (diagrams, photos, UI screenshots) for Gemini to inspect and describe in real-time.
+* 🤖 **Dynamic Model Selector**: Switch models seamlessly in the header (`gemini-1.5-flash`, `gemini-1.5-pro`, `gemini-2.0-flash-exp`).
+* 🎭 **AI Persona Studio**: 1-click preset switching between specialized personas (*Software Architect, Socratic Tutor, UI/UX Designer, Creative Copywriter*).
+* 📥 **Export Conversations**: Download conversations as formatted `.md` Markdown files, `.json` backups, or 1-click transcript copies.
+* 🎙️ **Voice Input (Speech-to-Text)**: Speak your prompts into the microphone with live transcription.
+* 🔊 **Read Aloud (Text-to-Speech)**: Listen to any assistant response read aloud with 1-click audio controls.
+* 💾 **Persistent Chat Sessions**: Chat history is automatically stored in SQLite and accessible via the sidebar.
+* 🎨 **Glassmorphism UI**: Custom dark mode layout with translucent blur cards, glowing highlights, and floating animations.
+* 📝 **Markdown & Code Formatting**: Automatic rendering of bold text, bullet lists, and code blocks with a 1-click **Copy** button and language headers.
+* ⚙️ **Custom System Instructions**: Modal configuration panel allowing users to define persona rules (e.g., *"Act as a Senior Python Developer"*).
+* 🚀 **Starter Cards**: Quick-start prompt cards for new conversations.

@@ -1,0 +1,955 @@
+import React, { useState, useEffect, useRef } from 'react';
+import ReactMarkdown from 'react-markdown';
+import {
+  MessageSquare, Plus, Trash2, Settings, Send, Sparkles,
+  User, Bot, Check, Copy, X, AlertTriangle, Compass,
+  Terminal, ShieldAlert, Cpu, Mic, MicOff, Volume2, VolumeX,
+  Layers, Download, FileText, FileJson, UserCheck, Paperclip, Image,
+  Search
+} from 'lucide-react';
+
+const API_BASE = (import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000/api').replace(/\/+$/, '');
+
+const MODEL_OPTIONS = [
+  { id: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash (⚡ Fast)' },
+  { id: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro (🧠 Reasoning)' },
+  { id: 'gemini-2.0-flash-exp', label: 'Gemini 2.0 Flash (🚀 Next-Gen)' }
+];
+
+const PERSONA_PRESETS = [
+  {
+    id: 'general',
+    title: 'General Assistant',
+    desc: 'Helpful, balanced AI for everyday tasks.',
+    instruction: '',
+    icon: <Bot size={16} />
+  },
+  {
+    id: 'architect',
+    title: 'Software Architect',
+    desc: 'Provides production-ready, modular code & edge cases.',
+    instruction: 'You are a Principal Software Architect. Provide modular, production-ready code with edge case considerations, security best practices, and performance tips.',
+    icon: <Terminal size={16} />
+  },
+  {
+    id: 'tutor',
+    title: 'Socratic Tutor',
+    desc: 'Guides learning by asking step-by-step questions.',
+    instruction: 'You are a patient Socratic Tutor. Do not give direct answers immediately; guide the user by asking step-by-step conceptual questions.',
+    icon: <Cpu size={16} />
+  },
+  {
+    id: 'designer',
+    title: 'UI/UX Designer',
+    desc: 'Critiques designs & recommends modern CSS aesthetics.',
+    instruction: 'You are a Lead UI/UX Designer. Provide modern design feedback, color palette recommendations, and clean glassmorphic CSS snippets.',
+    icon: <Sparkles size={16} />
+  },
+  {
+    id: 'copywriter',
+    title: 'Creative Copywriter',
+    desc: 'Crafts persuasive copy and refines writing tone.',
+    instruction: 'You are an expert Copywriter and Editor. Help refine writing tone, fix grammar, and craft engaging headlines.',
+    icon: <Compass size={16} />
+  }
+];
+
+const STARTER_PROMPTS = [
+  {
+    icon: <Sparkles className="starter-icon" size={20} />,
+    title: "Quantum Computing",
+    desc: "Explain quantum computing in simple, easy-to-understand terms.",
+    prompt: "Explain quantum computing in simple terms. Use analogies a high-schooler would understand."
+  },
+  {
+    icon: <Terminal className="starter-icon" size={20} />,
+    title: "Write a script",
+    desc: "Create a Python script to scrape website headers.",
+    prompt: "Write a clean Python script using requests and BeautifulSoup to scrape headers from a webpage. Add comments explaining the code."
+  },
+  {
+    icon: <Compass className="starter-icon" size={20} />,
+    title: "Creative Writing",
+    desc: "Draft a sci-fi short story plot about time travel.",
+    prompt: "Draft a short outline for a sci-fi short story where a watchmaker accidentally invents local time-travel."
+  },
+  {
+    icon: <Cpu className="starter-icon" size={20} />,
+    title: "Code Review",
+    desc: "Explain Big O time and space complexity.",
+    prompt: "Explain Big O notation and list the time complexities of common sorting algorithms (Bubble Sort, Merge Sort, Quick Sort)."
+  }
+];
+
+export default function App() {
+  const [sessions, setSessions] = useState([]);
+  const [activeSessionId, setActiveSessionId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [inputText, setInputText] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
+
+  // Search Filter state
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Model Selection state
+  const [selectedModel, setSelectedModel] = useState('gemini-1.5-flash');
+
+  // Image Attachment state
+  const [attachedImage, setAttachedImage] = useState(null);
+  const fileInputRef = useRef(null);
+
+  // Image Lightbox Modal state
+  const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+  const [selectedImageSrc, setSelectedImageSrc] = useState(null);
+
+  // Settings & Prompt states
+  const [systemInstruction, setSystemInstruction] = useState('');
+  const [tempSystemInstruction, setTempSystemInstruction] = useState('');
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  // Export Menu state
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+
+  // Voice Input (Speech-to-Text) & Read Aloud (Text-to-Speech) states
+  const [isListening, setIsListening] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState(null);
+  const recognitionRef = useRef(null);
+
+  // UI notifications
+  const [errorMsg, setErrorMsg] = useState(null);
+  const [apiConfigured, setApiConfigured] = useState(true);
+  const [copiedCodeId, setCopiedCodeId] = useState(null);
+
+  const messagesEndRef = useRef(null);
+  const textareaRef = useRef(null);
+
+  // Initialize Web Speech API for Speech Recognition
+  useEffect(() => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      recognition.onresult = (event) => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        setInputText(transcript);
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognition.onerror = (event) => {
+        console.error("Speech recognition error:", event.error);
+        setIsListening(false);
+      };
+
+      recognitionRef.current = recognition;
+    }
+  }, []);
+
+  const toggleListening = () => {
+    if (!recognitionRef.current) {
+      setErrorMsg("Voice input is not supported in this browser. Please use Chrome, Edge, or Brave.");
+      return;
+    }
+    if (isListening) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+    } else {
+      setIsListening(true);
+      try {
+        recognitionRef.current.start();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  };
+
+  const handleSpeak = (msgId, text) => {
+    if (!('speechSynthesis' in window)) {
+      setErrorMsg("Text-to-speech is not supported in your browser.");
+      return;
+    }
+
+    if (speakingMsgId === msgId) {
+      window.speechSynthesis.cancel();
+      setSpeakingMsgId(null);
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+
+    const cleanText = text
+      .replace(/```[\s\S]*?```/g, 'Code block omitted.')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/[*#_]/g, '');
+
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.rate = 1.0;
+    utterance.pitch = 1.0;
+
+    utterance.onend = () => setSpeakingMsgId(null);
+    utterance.onerror = () => setSpeakingMsgId(null);
+
+    setSpeakingMsgId(msgId);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const handleImageClick = (src) => {
+    setSelectedImageSrc(src);
+    setIsImageModalOpen(true);
+  };
+
+  // Image Selection Handler
+  const handleImageSelect = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setErrorMsg("Please select a valid image file (PNG, JPG, WEBP, etc.).");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setAttachedImage({
+        file: file,
+        preview: reader.result,
+        mime_type: file.type,
+        data: reader.result
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveImage = () => {
+    setAttachedImage(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  // Export handlers
+  const exportAsMarkdown = () => {
+    if (messages.length === 0) return;
+    const sessionTitle = sessions.find(s => s.id === activeSessionId)?.title || "Conversation";
+
+    let mdContent = `# Chat Export: ${sessionTitle}\n`;
+    mdContent += `*Exported on ${new Date().toLocaleString()}*\n\n---\n\n`;
+
+    messages.forEach((msg) => {
+      const roleLabel = msg.role === 'user' ? '👤 User' : '🤖 AetherChat';
+      mdContent += `### ${roleLabel}\n${msg.content}\n\n`;
+    });
+
+    const blob = new Blob([mdContent], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${sessionTitle.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_export.md`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setIsExportMenuOpen(false);
+  };
+
+  const exportAsJSON = () => {
+    if (messages.length === 0) return;
+    const sessionTitle = sessions.find(s => s.id === activeSessionId)?.title || "Conversation";
+    const exportData = {
+      title: sessionTitle,
+      sessionId: activeSessionId,
+      exportedAt: new Date().toISOString(),
+      messages: messages.map(m => ({ role: m.role, content: m.content, createdAt: m.created_at }))
+    };
+
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${sessionTitle.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_export.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setIsExportMenuOpen(false);
+  };
+
+  const copyFullTranscript = () => {
+    if (messages.length === 0) return;
+    let transcript = messages.map(m => `${m.role === 'user' ? 'User' : 'AetherChat'}: ${m.content}`).join('\n\n');
+    navigator.clipboard.writeText(transcript);
+    setIsExportMenuOpen(false);
+    setErrorMsg("Full conversation transcript copied to clipboard!");
+  };
+
+  // Check API health on load
+  useEffect(() => {
+    fetch(`${API_BASE}/health`)
+      .then(res => res.json())
+      .then(data => {
+        setApiConfigured(data.api_key_configured);
+        if (!data.api_key_configured) {
+          setErrorMsg("Gemini API key is not configured. Please create backend/.env and add GEMINI_API_KEY.");
+        }
+      })
+      .catch(() => {
+        setErrorMsg(`Cannot connect to backend server at ${API_BASE}. Make sure the FastAPI server is running.`);
+      });
+  }, []);
+
+  // Fetch all chat sessions on mount
+  useEffect(() => {
+    fetchSessions();
+  }, []);
+
+  // Fetch messages when active session changes
+  useEffect(() => {
+    if (activeSessionId) {
+      fetchMessages(activeSessionId);
+      const activeSession = sessions.find(s => s.id === activeSessionId);
+      if (activeSession) {
+        setSystemInstruction(activeSession.system_instruction || '');
+        setTempSystemInstruction(activeSession.system_instruction || '');
+      }
+    } else {
+      setMessages([]);
+      setSystemInstruction('');
+      setTempSystemInstruction('');
+    }
+    setIsExportMenuOpen(false);
+    setAttachedImage(null);
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      setSpeakingMsgId(null);
+    }
+  }, [activeSessionId, sessions]);
+
+  // Auto-scroll to bottom of chat
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isTyping]);
+
+  // Auto-resize input textarea
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
+    }
+  }, [inputText]);
+
+  const fetchSessions = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/sessions`);
+      if (res.ok) {
+        const data = await res.json();
+        setSessions(data);
+        if (data.length > 0 && !activeSessionId) {
+          setActiveSessionId(data[0].id);
+        }
+      }
+    } catch (err) {
+      console.error("Error fetching sessions:", err);
+    }
+  };
+
+  const fetchMessages = async (sessionId) => {
+    try {
+      const res = await fetch(`${API_BASE}/sessions/${sessionId}/messages`);
+      if (res.ok) {
+        const data = await res.json();
+        setMessages(data);
+      }
+    } catch (err) {
+      console.error("Error fetching messages:", err);
+    }
+  };
+
+  const handleCreateSession = async (promptToSubmit = null) => {
+    try {
+      const res = await fetch(`${API_BASE}/sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: "New Conversation",
+          system_instruction: tempSystemInstruction || null
+        })
+      });
+      if (res.ok) {
+        const newSession = await res.json();
+        setSessions(prev => [newSession, ...prev]);
+        setActiveSessionId(newSession.id);
+        setIsSettingsOpen(false);
+
+        if (promptToSubmit) {
+          submitMessage(newSession.id, promptToSubmit);
+        }
+      }
+    } catch (err) {
+      setErrorMsg("Failed to start a new chat session.");
+    }
+  };
+
+  const handleDeleteSession = async (sessionId, e) => {
+    e.stopPropagation();
+    try {
+      const res = await fetch(`${API_BASE}/sessions/${sessionId}`, {
+        method: 'DELETE'
+      });
+      if (res.ok) {
+        setSessions(prev => prev.filter(s => s.id !== sessionId));
+        if (activeSessionId === sessionId) {
+          setActiveSessionId(null);
+        }
+      }
+    } catch (err) {
+      setErrorMsg("Failed to delete chat session.");
+    }
+  };
+
+  const handleSaveSystemInstruction = () => {
+    setSystemInstruction(tempSystemInstruction);
+    setIsSettingsOpen(false);
+  };
+
+  const submitMessage = async (sessionId, text) => {
+    if (!text.trim() && !attachedImage) return;
+    if (isTyping) return;
+
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+    }
+
+    const currentImage = attachedImage;
+    const userMsg = {
+      id: Date.now(),
+      role: 'user',
+      content: text || "Analyze this image",
+      imagePreview: currentImage ? currentImage.preview : null
+    };
+
+    setMessages(prev => [...prev, userMsg]);
+    setInputText('');
+    setAttachedImage(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+
+    setIsTyping(true);
+    setErrorMsg(null);
+
+    let modelMsgId = Date.now() + 1;
+    setMessages(prev => [...prev, { id: modelMsgId, role: 'model', content: '' }]);
+
+    try {
+      const payloadBody = {
+        prompt: text || "Analyze this attached image in detail.",
+        model_name: selectedModel
+      };
+
+      if (currentImage) {
+        payloadBody.image = {
+          mime_type: currentImage.mime_type,
+          data: currentImage.data
+        };
+      }
+
+      const response = await fetch(`${API_BASE}/sessions/${sessionId}/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payloadBody),
+      });
+
+      if (!response.ok) {
+        throw new Error("HTTP error " + response.status);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let accumulatedText = "";
+      let buffer = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith('data: ')) {
+            const dataStr = trimmed.substring(6);
+            try {
+              const data = JSON.parse(dataStr);
+              if (data.error) {
+                throw new Error(data.error);
+              }
+              if (data.text) {
+                accumulatedText += data.text;
+                setMessages(prev =>
+                  prev.map(m => m.id === modelMsgId ? { ...m, content: accumulatedText } : m)
+                );
+              }
+            } catch (jsonErr) {
+              // ignore partial json
+            }
+          }
+        }
+      }
+
+      fetchSessions();
+
+    } catch (err) {
+      console.error(err);
+      setErrorMsg(err.message || "Failed to get response from AI. Please try again.");
+      setMessages(prev => prev.filter(m => m.id !== modelMsgId));
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  const handleSend = () => {
+    if (!activeSessionId) {
+      handleCreateSession(inputText);
+    } else {
+      submitMessage(activeSessionId, inputText);
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const handleCopyCode = (text, blockId) => {
+    navigator.clipboard.writeText(text);
+    setCopiedCodeId(blockId);
+    setTimeout(() => setCopiedCodeId(null), 2000);
+  };
+
+  const filteredSessions = sessions.filter(s =>
+    s.title.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const MarkdownComponents = {
+    code({ node, inline, className, children, ...props }) {
+      const match = /language-(\w+)/.exec(className || '');
+      const codeContent = String(children).replace(/\n$/, '');
+      const blockId = node.position ? `${node.position.start.line}-${node.position.start.column}` : Math.random().toString();
+
+      if (!inline && match) {
+        const lang = match[1];
+        return (
+          <div className="code-block-container" style={{ margin: '14px 0', borderRadius: '8px', overflow: 'hidden' }}>
+            <div className="code-header">
+              <span className="code-lang">{lang}</span>
+              <button
+                className="copy-btn"
+                onClick={() => handleCopyCode(codeContent, blockId)}
+              >
+                {copiedCodeId === blockId ? (
+                  <>
+                    <Check size={12} /> Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy size={12} /> Copy
+                  </>
+                )}
+              </button>
+            </div>
+            <pre className="code-block-content" style={{ margin: 0, padding: '14px', background: '#070911', overflowX: 'auto' }}>
+              <code className={className} {...props} style={{ background: 'transparent', padding: 0, border: 'none' }}>
+                {children}
+              </code>
+            </pre>
+          </div>
+        );
+      }
+      return (
+        <code className={className} {...props}>
+          {children}
+        </code>
+      );
+    }
+  };
+
+  return (
+    <div className="app-container">
+      {/* Sidebar */}
+      <div className="sidebar">
+        <div className="sidebar-header">
+          <div className="logo-icon">
+            <Sparkles size={20} />
+          </div>
+          <div className="logo-text">AetherChat</div>
+        </div>
+
+        <button className="new-chat-btn" onClick={() => {
+          setActiveSessionId(null);
+          setMessages([]);
+          setAttachedImage(null);
+        }}>
+          <Plus size={16} /> New Chat
+        </button>
+
+        {/* Sidebar Search Bar */}
+        <div className="sidebar-search-wrapper">
+          <Search size={14} className="sidebar-search-icon" />
+          <input
+            type="text"
+            className="sidebar-search-input"
+            placeholder="Search chats..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          {searchQuery && (
+            <button
+              className="clear-search-btn"
+              onClick={() => setSearchQuery('')}
+              title="Clear search"
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
+
+        <div className="sessions-list">
+          {filteredSessions.length === 0 && searchQuery ? (
+            <div className="no-sessions-found">
+              No chats matching "{searchQuery}"
+            </div>
+          ) : (
+            filteredSessions.map(session => (
+              <div
+                key={session.id}
+                className={`session-item ${session.id === activeSessionId ? 'active' : ''}`}
+                onClick={() => setActiveSessionId(session.id)}
+              >
+                <div className="session-info">
+                  <MessageSquare size={16} />
+                  <span className="session-title">{session.title}</span>
+                </div>
+                <div className="session-actions">
+                  <button
+                    className="action-btn delete"
+                    onClick={(e) => handleDeleteSession(session.id, e)}
+                    title="Delete Conversation"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Main Chat Area */}
+      <div className="chat-main">
+        {errorMsg && (
+          <div className="toast">
+            <ShieldAlert size={16} />
+            <span>{errorMsg}</span>
+            <button onClick={() => setErrorMsg(null)} style={{ background: 'none', border: 'none', color: 'white', cursor: 'pointer', marginLeft: '10px' }}>
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
+        {/* Chat Header */}
+        <div className="chat-header">
+          <div className="chat-header-info">
+            <h1 className="chat-header-title">
+              {activeSessionId
+                ? (sessions.find(s => s.id === activeSessionId)?.title || "Conversation")
+                : "New Conversation"}
+            </h1>
+            <p className="chat-header-subtitle">
+              Active Model: <strong>{MODEL_OPTIONS.find(m => m.id === selectedModel)?.label}</strong> • SQLite Memory
+            </p>
+          </div>
+
+          <div className="header-actions">
+            {/* Model Selector Dropdown */}
+            <div className="model-selector-wrapper">
+              <Layers size={14} className="model-select-icon" />
+              <select
+                className="model-select"
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                title="Select Gemini Model"
+              >
+                {MODEL_OPTIONS.map(m => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Export Chat Menu */}
+            {messages.length > 0 && (
+              <div className="export-wrapper" style={{ position: 'relative' }}>
+                <button
+                  className="export-btn"
+                  onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
+                  title="Export Conversation"
+                >
+                  <Download size={14} />
+                  <span>Export</span>
+                </button>
+
+                {isExportMenuOpen && (
+                  <div className="export-menu">
+                    <button className="export-option" onClick={exportAsMarkdown}>
+                      <FileText size={14} />
+                      <span>Export as Markdown (.md)</span>
+                    </button>
+                    <button className="export-option" onClick={exportAsJSON}>
+                      <FileJson size={14} />
+                      <span>Export as JSON (.json)</span>
+                    </button>
+                    <button className="export-option" onClick={copyFullTranscript}>
+                      <Copy size={14} />
+                      <span>Copy Full Transcript</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!activeSessionId && (
+              <button
+                className="settings-toggle-btn"
+                onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+              >
+                <Settings size={14} />
+                {isSettingsOpen ? "Hide Personas" : "AI Personas"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Main Content Pane */}
+        {messages.length === 0 ? (
+          <div className="welcome-container">
+            <div className="welcome-logo">
+              <Sparkles size={32} />
+            </div>
+            <h2 className="welcome-title">Welcome to AetherChat</h2>
+            <p className="welcome-subtitle">
+              A premium AI interface. Attach an image, select a model above, speak or type below, or choose a prompt card.
+            </p>
+
+            {/* AI Persona Studio Bar */}
+            <div className="persona-studio-section" style={{ width: '100%', marginBottom: '28px' }}>
+              <div className="persona-studio-header">
+                <UserCheck size={16} />
+                <span>AI Persona Studio</span>
+              </div>
+              <div className="persona-presets-grid">
+                {PERSONA_PRESETS.map((p) => (
+                  <div
+                    key={p.id}
+                    className={`persona-card ${tempSystemInstruction === p.instruction ? 'active' : ''}`}
+                    onClick={() => setTempSystemInstruction(p.instruction)}
+                  >
+                    <div className="persona-card-top">
+                      <div className="persona-icon">{p.icon}</div>
+                      <span className="persona-title">{p.title}</span>
+                    </div>
+                    <div className="persona-desc">{p.desc}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {isSettingsOpen && (
+              <div className="system-config-panel" style={{ marginBottom: '32px', maxWidth: '700px' }}>
+                <div className="system-config-header">
+                  <Settings size={16} />
+                  <span>Custom System Instructions</span>
+                </div>
+                <textarea
+                  className="system-textarea"
+                  placeholder="e.g. 'You are a Senior Python Developer. Explain all code blocks step-by-step and write clean, modular scripts.'"
+                  value={tempSystemInstruction}
+                  onChange={(e) => setTempSystemInstruction(e.target.value)}
+                />
+                <div className="system-config-footer">
+                  <button className="save-system-btn" onClick={handleSaveSystemInstruction}>
+                    Apply Instructions
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="starters-grid">
+              {STARTER_PROMPTS.map((item, index) => (
+                <div
+                  key={index}
+                  className="starter-card"
+                  onClick={() => handleCreateSession(item.prompt)}
+                >
+                  <div className="starter-icon">{item.icon}</div>
+                  <div className="starter-card-title">{item.title}</div>
+                  <div className="starter-card-desc">{item.desc}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="messages-container">
+            <div className="messages-list-wrapper">
+              {messages.map((msg) => (
+                <div key={msg.id} className={`message-wrapper ${msg.role}`}>
+                  {msg.role === 'model' && (
+                    <div className="message-avatar">
+                      <Bot size={20} />
+                    </div>
+                  )}
+                  <div className="message-bubble-container" style={{ position: 'relative', maxWidth: '80%' }}>
+                    {(msg.image_data || msg.imagePreview) && (
+                      <img
+                        src={msg.image_data || msg.imagePreview}
+                        alt="User uploaded attachment"
+                        className="user-message-image clickable"
+                        onClick={() => handleImageClick(msg.image_data || msg.imagePreview)}
+                        title="Click to view"
+                      />
+                    )}
+                    <div className="message-bubble" style={{ maxWidth: '100%' }}>
+                      {msg.role === 'model' ? (
+                        <ReactMarkdown components={MarkdownComponents}>
+                          {msg.content}
+                        </ReactMarkdown>
+                      ) : (
+                        <p style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</p>
+                      )}
+                    </div>
+                    {msg.role === 'model' && msg.content && (
+                      <div className="message-actions-toolbar">
+                        <button
+                          className={`speak-btn ${speakingMsgId === msg.id ? 'speaking' : ''}`}
+                          onClick={() => handleSpeak(msg.id, msg.content)}
+                          title={speakingMsgId === msg.id ? "Stop Read Aloud" : "Read Aloud"}
+                        >
+                          {speakingMsgId === msg.id ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                          <span>{speakingMsgId === msg.id ? "Stop" : "Read Aloud"}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {isTyping && messages[messages.length - 1]?.content === '' && (
+                <div className="message-wrapper model">
+                  <div className="message-avatar">
+                    <Bot size={20} />
+                  </div>
+                  <div className="message-bubble" style={{ padding: '16px' }}>
+                    <div className="typing-indicator">
+                      <div className="typing-dot"></div>
+                      <div className="typing-dot"></div>
+                      <div className="typing-dot"></div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
+          </div>
+        )}
+
+        {/* Input Bar */}
+        <div className="input-area-container">
+          {/* Image Attachment Preview Bar */}
+          {attachedImage && (
+            <div className="image-preview-bar">
+              <div className="image-preview-thumb-container">
+                <img src={attachedImage.preview} alt="Upload preview" className="image-preview-thumb" />
+                <button className="remove-image-btn" onClick={handleRemoveImage} title="Remove image">
+                  <X size={12} />
+                </button>
+              </div>
+              <span className="image-preview-filename">{attachedImage.file.name}</span>
+            </div>
+          )}
+
+          <div className="input-wrapper">
+            <textarea
+              ref={textareaRef}
+              className="chat-input"
+              rows={1}
+              placeholder={
+                isListening
+                  ? "Listening to your voice... Speak now..."
+                  : (activeSessionId ? "Message AetherChat or attach image..." : "Ask anything or attach an image...")
+              }
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              onKeyDown={handleKeyDown}
+            />
+
+            {/* Hidden File Input */}
+            <input
+              type="file"
+              ref={fileInputRef}
+              style={{ display: 'none' }}
+              accept="image/*"
+              onChange={handleImageSelect}
+            />
+
+            <button
+              className="attach-btn"
+              onClick={() => fileInputRef.current?.click()}
+              title="Attach Image for Vision Analysis"
+              type="button"
+            >
+              <Paperclip size={16} />
+            </button>
+
+            <button
+              className={`mic-btn ${isListening ? 'listening' : ''}`}
+              onClick={toggleListening}
+              title={isListening ? "Stop Listening" : "Voice Input (Speech to Text)"}
+              type="button"
+            >
+              {isListening ? <MicOff size={16} /> : <Mic size={16} />}
+            </button>
+
+            <button
+              className="send-btn"
+              onClick={handleSend}
+              disabled={(!inputText.trim() && !attachedImage) || isTyping}
+            >
+              <Send size={16} />
+            </button>
+          </div>
+          <div className="footer-note">
+            AetherChat can make mistakes. Please verify important information.
+          </div>
+        </div>
+      </div>
+
+      {/* Full-size Image Lightbox Popup Modal */}
+      {isImageModalOpen && selectedImageSrc && (
+        <div className="image-modal-overlay" onClick={() => setIsImageModalOpen(false)}>
+          <div className="image-modal-content" onClick={(e) => e.stopPropagation()}>
+            <button className="image-modal-close" onClick={() => setIsImageModalOpen(false)} title="Close">
+              <X size={20} />
+            </button>
+            <img src={selectedImageSrc} alt="Full-size attachment" className="image-modal-image" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
