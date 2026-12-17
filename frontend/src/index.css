@@ -1,27 +1,27 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
 
 :root {
-  --bg-primary: #0b0d19;
-  --bg-secondary: #13172d;
-  --bg-tertiary: #1b203e;
+  --bg-primary: #071014;
+  --bg-secondary: #0d1b22;
+  --bg-tertiary: #132630;
 
-  --glass-bg: rgba(20, 24, 46, 0.6);
-  --glass-bg-hover: rgba(30, 36, 66, 0.8);
+  --glass-bg: rgba(12, 24, 30, 0.65);
+  --glass-bg-hover: rgba(18, 36, 46, 0.82);
   --glass-border: rgba(255, 255, 255, 0.08);
-  --glass-border-focus: rgba(99, 102, 241, 0.4);
+  --glass-border-focus: rgba(16, 185, 129, 0.45);
 
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
 
-  --color-primary: #6366f1;
-  /* Indigo */
-  --color-primary-glow: rgba(99, 102, 241, 0.15);
-  --color-secondary: #a855f7;
-  /* Purple */
-  --color-secondary-glow: rgba(168, 85, 247, 0.15);
+  --color-primary: #10b981;
+  /* Emerald */
+  --color-primary-glow: rgba(16, 185, 129, 0.15);
+  --color-secondary: #0ea5e9;
+  /* Sky */
+  --color-secondary-glow: rgba(14, 165, 233, 0.15);
   --color-accent: #38bdf8;
-  /* Sky Blue */
+  /* Light Sky */
   --color-danger: #ef4444;
 
   --font-sans: 'Plus Jakarta Sans', 'Outfit', system-ui, -apple-system, sans-serif;
@@ -41,9 +41,9 @@
 body {
   background-color: var(--bg-primary);
   background-image:
-    radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.12) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(168, 85, 247, 0.12) 0px, transparent 50%),
-    radial-gradient(at 50% 50%, rgba(11, 13, 25, 1) 0px, rgba(11, 13, 25, 0.95) 100%);
+    radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.14) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(14, 165, 233, 0.14) 0px, transparent 50%),
+    radial-gradient(at 50% 50%, rgba(7, 16, 20, 1) 0px, rgba(7, 16, 20, 0.95) 100%);
   background-attachment: fixed;
   color: var(--text-primary);
   height: 100vh;
@@ -86,13 +86,14 @@ body {
 .logo-icon {
   width: 36px;
   height: 36px;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(14, 165, 233, 0.14));
+  border: 1px solid rgba(16, 185, 129, 0.3);
   border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
-  box-shadow: 0 0 15px rgba(99, 102, 241, 0.4);
+  box-shadow: 0 0 15px rgba(16, 185, 129, 0.25);
 }
 
 .logo-text {
@@ -107,7 +108,7 @@ body {
 .new-chat-btn {
   margin: 16px 20px;
   padding: 12px;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary));
+  background: linear-gradient(135deg, #059669, #0284c7);
   border: none;
   border-radius: 10px;
   color: white;
@@ -119,13 +120,13 @@ body {
   justify-content: center;
   gap: 8px;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
 }
 
 .new-chat-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.4);
-  background: linear-gradient(135deg, #5356e3, var(--color-primary));
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.4);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
 }
 
 /* Sidebar Search Input */
@@ -145,7 +146,7 @@ body {
 
 .sidebar-search-input {
   width: 100%;
-  background: rgba(11, 13, 25, 0.6);
+  background: rgba(7, 16, 20, 0.6);
   border: 1px solid var(--glass-border);
   border-radius: 8px;
   padding: 8px 28px 8px 30px;
@@ -233,9 +234,9 @@ body {
 }
 
 .session-item.active {
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(16, 185, 129, 0.12);
   color: var(--text-primary);
-  border: 1px solid rgba(99, 102, 241, 0.25);
+  border: 1px solid rgba(16, 185, 129, 0.28);
 }
 
 .session-info {
@@ -305,7 +306,7 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 0 24px;
-  background: rgba(11, 13, 25, 0.4);
+  background: rgba(7, 16, 20, 0.45);
   backdrop-filter: blur(10px);
   z-index: 5;
 }
@@ -425,7 +426,7 @@ body {
   justify-content: center;
   color: white;
   margin-bottom: 24px;
-  box-shadow: 0 8px 30px rgba(99, 102, 241, 0.4);
+  box-shadow: 0 8px 30px rgba(16, 185, 129, 0.35);
   animation: float 4s ease-in-out infinite;
 }
 
@@ -480,7 +481,7 @@ body {
 .starter-card:hover {
   transform: translateY(-2px);
   background: var(--glass-bg-hover);
-  border-color: rgba(99, 102, 241, 0.3);
+  border-color: rgba(16, 185, 129, 0.35);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
 }
 
@@ -548,7 +549,7 @@ body {
 }
 
 .save-system-btn {
-  background: var(--color-primary);
+  background: linear-gradient(135deg, #059669, #0284c7);
   border: none;
   color: white;
   padding: 6px 12px;
@@ -623,7 +624,7 @@ body {
 .message-wrapper.model .message-avatar {
   background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
   color: white;
-  box-shadow: 0 4px 10px rgba(99, 102, 241, 0.2);
+  box-shadow: 0 4px 10px rgba(16, 185, 129, 0.25);
 }
 
 .message-bubble {
@@ -635,10 +636,10 @@ body {
 }
 
 .message-wrapper.user .message-bubble {
-  background: var(--color-primary);
+  background: linear-gradient(135deg, #059669, #0284c7);
   color: white;
   border-bottom-right-radius: 4px;
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
 }
 
 .message-wrapper.model .message-bubble {
@@ -715,7 +716,7 @@ body {
 
 .message-bubble pre {
   margin: 12px 0;
-  background: #090b14;
+  background: #060d11;
   border: 1px solid var(--glass-border);
   border-radius: 10px;
   overflow: hidden;
@@ -786,7 +787,7 @@ body {
 
 .input-wrapper:focus-within {
   border-color: var(--glass-border-focus);
-  box-shadow: 0 8px 32px rgba(99, 102, 241, 0.15);
+  box-shadow: 0 8px 32px rgba(16, 185, 129, 0.15);
 }
 
 .chat-input {
@@ -809,7 +810,7 @@ body {
 }
 
 .send-btn {
-  background: var(--color-primary);
+  background: linear-gradient(135deg, #059669, #0284c7);
   color: white;
   border: none;
   border-radius: 12px;
@@ -824,7 +825,7 @@ body {
 }
 
 .send-btn:hover:not(:disabled) {
-  background: #5356e3;
+  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
   transform: scale(1.05);
 }
 
@@ -1071,14 +1072,14 @@ body {
 
 .persona-card:hover {
   background: var(--glass-bg-hover);
-  border-color: rgba(99, 102, 241, 0.4);
+  border-color: rgba(16, 185, 129, 0.4);
   transform: translateY(-2px);
 }
 
 .persona-card.active {
-  background: rgba(99, 102, 241, 0.15);
+  background: rgba(16, 185, 129, 0.14);
   border-color: var(--color-primary);
-  box-shadow: 0 0 12px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.25);
 }
 
 .persona-card-top {
@@ -1209,7 +1210,7 @@ body {
   left: 0;
   width: 100vw;
   height: 100vh;
-  background: rgba(5, 7, 15, 0.85);
+  background: rgba(4, 10, 14, 0.85);
   backdrop-filter: blur(14px);
   z-index: 1000;
   display: flex;
@@ -1248,7 +1249,7 @@ body {
   position: absolute;
   top: 14px;
   right: 14px;
-  background: rgba(11, 13, 25, 0.75);
+  background: rgba(7, 16, 20, 0.75);
   color: var(--text-primary);
   border: 1px solid var(--glass-border);
   border-radius: 50%;

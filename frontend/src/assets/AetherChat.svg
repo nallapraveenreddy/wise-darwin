@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="bot-emerald-grad" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#0EA5E9" />
+    </linearGradient>
+  </defs>
+
+  
+  <line x1="32" y1="12" x2="32" y2="18" stroke="url(#bot-emerald-grad)" stroke-width="2.6" stroke-linecap="round" />
+  <circle cx="32" cy="9.5" r="2.5" stroke="url(#bot-emerald-grad)" stroke-width="2.4" />
+
+  
+  <rect x="14" y="18" width="36" height="30" rx="10" stroke="url(#bot-emerald-grad)" stroke-width="2.8" />
+
+  
+  <path d="M14 28H10.5C9.67157 28 9 28.6716 9 29.5V36.5C9 37.3284 9.67157 38 10.5 38H14" stroke="url(#bot-emerald-grad)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M50 28H53.5C54.3284 28 55 28.6716 55 29.5V36.5C55 37.3284 54.3284 38 53.5 38H50" stroke="url(#bot-emerald-grad)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+
+  
+  <circle cx="26" cy="31" r="2.3" fill="url(#bot-emerald-grad)" />
+  <circle cx="38" cy="31" r="2.3" fill="url(#bot-emerald-grad)" />
+
+  
+  <path d="M27.5 38.5C28.8 40 30.3 40.5 32 40.5C33.7 40.5 35.2 40 36.5 38.5" stroke="url(#bot-emerald-grad)" stroke-width="2.4" stroke-linecap="round" />
+</svg>

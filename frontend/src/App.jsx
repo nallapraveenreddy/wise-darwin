@@ -562,11 +562,11 @@ export default function App() {
                 )}
               </button>
             </div>
-            <pre className="code-block-content" style={{ margin: 0, padding: '14px', background: '#070911', overflowX: 'auto' }}>
-              <code className={className} {...props} style={{ background: 'transparent', padding: 0, border: 'none' }}>
-                {children}
-              </code>
-            </pre>
+              <pre className="code-block-content" style={{ margin: 0, padding: '14px', background: '#060d11', overflowX: 'auto' }}>
+                <code className={className} {...props} style={{ background: 'transparent', padding: 0, border: 'none' }}>
+                  {children}
+                </code>
+              </pre>
           </div>
         );
       }
@@ -584,7 +584,7 @@ export default function App() {
       <div className="sidebar">
         <div className="sidebar-header">
           <div className="logo-icon">
-            <Sparkles size={20} />
+            <img src='./src/assets/AetherChat.svg' alt='AetherChat' width={20} height={20} />
           </div>
           <div className="logo-text">AetherChat</div>
         </div>

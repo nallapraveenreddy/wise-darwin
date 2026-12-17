@@ -106,7 +106,19 @@ The SQLite database (`chatbot.db`) consists of two main tables linked via foreig
    cd backend
    ```
 
-2. Create your `.env` configuration file:
+2. Create a Python virtual environment and install dependencies:
+   ```powershell
+   python -m venv venv
+   .\venv\Scripts\pip install -r requirements.txt
+   ```
+   > **Note:** Virtual environments are not relocatable. If an existing `venv` folder was copied/moved from another location or fails with a Python launcher path error, delete and recreate it before installing:
+   > ```powershell
+   > Remove-Item -Recurse -Force .\venv
+   > python -m venv venv
+   > .\venv\Scripts\pip install -r requirements.txt
+   > ```
+
+3. Create your `.env` configuration file:
    ```powershell
    # Copy template to .env
    cp .env.template .env
@@ -116,7 +128,7 @@ The SQLite database (`chatbot.db`) consists of two main tables linked via foreig
    GEMINI_API_KEY=AIzaSyYourActualKeyHere...
    ```
 
-3. Run the FastAPI backend server:
+4. Run the FastAPI backend server:
    ```powershell
    .\venv\Scripts\uvicorn main:app --reload
    ```
@@ -131,12 +143,18 @@ The SQLite database (`chatbot.db`) consists of two main tables linked via foreig
    cd frontend
    ```
 
-2. Start the Vite development server:
+2. Install frontend dependencies (required on first setup or if `node_modules` is missing):
+   ```powershell
+   npm ci
+   ```
+   *(If `npm ci` reports a lockfile mismatch, run `npm install` instead.)*
+
+3. Start the Vite development server:
    ```powershell
    npm run dev
    ```
 
-3. Open your browser and go to:
+4. Open your browser and go to:
    ```text
    http://localhost:5173
    ```
