@@ -114,6 +114,8 @@ export default function App() {
   // Voice Input (Speech-to-Text) & Read Aloud (Text-to-Speech) states
   const [isListening, setIsListening] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState(null);
+  const [availableVoices, setAvailableVoices] = useState([]);
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState('');
   const recognitionRef = useRef(null);
 
   // UI notifications
@@ -156,6 +158,39 @@ export default function App() {
     }
   }, []);
 
+  // Load available SpeechSynthesis voices and pick a clear natural default
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) return;
+
+    const voicePriorityScore = (voice) => {
+      const name = voice.name || '';
+      if (/natural|neural/i.test(name)) return 4;
+      if (/google/i.test(name)) return 3;
+      if (/aria|jenny|sonia|libby|samantha|zira|daniel|karen/i.test(name)) return 2;
+      return 1;
+    };
+
+    const loadVoices = () => {
+      const allVoices = window.speechSynthesis.getVoices();
+      if (!allVoices.length) return;
+
+      const englishVoices = allVoices.filter(v => /^en/i.test(v.lang));
+      const pool = englishVoices.length > 0 ? englishVoices : allVoices;
+      const sorted = [...pool].sort((a, b) => voicePriorityScore(b) - voicePriorityScore(a));
+
+      setAvailableVoices(sorted);
+      setSelectedVoiceURI(prev => (
+        prev && sorted.some(v => v.voiceURI === prev) ? prev : (sorted[0]?.voiceURI || '')
+      ));
+    };
+
+    loadVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
+    };
+  }, []);
+
   const toggleListening = () => {
     if (!recognitionRef.current) {
       setErrorMsg("Voice input is not supported in this browser. Please use Chrome, Edge, or Brave.");
@@ -189,13 +224,30 @@ export default function App() {
     window.speechSynthesis.cancel();
 
     const cleanText = text
-      .replace(/```[\s\S]*?```/g, 'Code block omitted.')
+      .replace(/```[\s\S]*?```/g, ' Code block omitted. ')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
       .replace(/`([^`]+)`/g, '$1')
-      .replace(/[*#_]/g, '');
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/^\s*[-*+]\s+/gm, '')
+      .replace(/[*_~>|]/g, '')
+      .replace(/([^.!?:;\n])\n+/g, '$1. ')
+      .replace(/\n+/g, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+
+    if (!cleanText) return;
 
     const utterance = new SpeechSynthesisUtterance(cleanText);
-    utterance.rate = 1.0;
-    utterance.pitch = 1.0;
+    const chosenVoice = availableVoices.find(v => v.voiceURI === selectedVoiceURI);
+    if (chosenVoice) {
+      utterance.voice = chosenVoice;
+      utterance.lang = chosenVoice.lang;
+    } else {
+      utterance.lang = 'en-US';
+    }
+    utterance.rate = 0.88;
+    utterance.pitch = 1.04;
+    utterance.volume = 1.0;
 
     utterance.onend = () => setSpeakingMsgId(null);
     utterance.onerror = () => setSpeakingMsgId(null);
@@ -696,6 +748,31 @@ export default function App() {
           </div>
 
           <div className="header-actions">
+            {/* Voice Character Selector */}
+            {availableVoices.length > 0 && (
+              <div className="model-selector-wrapper">
+                <Volume2 size={14} className="model-select-icon" />
+                <select
+                  className="model-select voice-select"
+                  value={selectedVoiceURI}
+                  onChange={(e) => {
+                    setSelectedVoiceURI(e.target.value);
+                    if ('speechSynthesis' in window) {
+                      window.speechSynthesis.cancel();
+                      setSpeakingMsgId(null);
+                    }
+                  }}
+                  title="Select Read Aloud Voice"
+                >
+                  {availableVoices.map(v => (
+                    <option key={v.voiceURI} value={v.voiceURI}>
+                      {v.name.replace(/^Microsoft\s+/i, '').replace(/\s+Online\s+\(Natural\)/i, ' (Natural)')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* Model Selector Dropdown */}
             <div className="model-selector-wrapper">
               <Layers size={14} className="model-select-icon" />

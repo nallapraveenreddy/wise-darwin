@@ -380,6 +380,11 @@ body {
   padding: 8px;
 }
 
+.voice-select {
+  max-width: 190px;
+  text-overflow: ellipsis;
+}
+
 /* Settings Modal/Panel Toggle */
 .settings-toggle-btn {
   background: var(--glass-bg);
