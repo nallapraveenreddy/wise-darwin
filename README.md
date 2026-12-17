@@ -1,6 +1,6 @@
 # 🚀 AetherChat — AI Chatbot Application
 
-AetherChat is a modern, high-performance full-stack AI Chatbot application built with a **React (Vite)** frontend, a **FastAPI (Python)** backend, **SQLite** for persisting conversation logs, and **Google Gemini API (`gemini-1.5-flash`)** for real-time streaming AI responses.
+AetherChat is a modern, high-performance full-stack AI Chatbot application built with a **React (Vite)** frontend, a **FastAPI (Python)** backend, **SQLite** for persisting conversation logs, and **Google Gemini API (`gemini-3.5-flash-lite`)** for real-time streaming AI responses.
 
 ---
 
@@ -18,14 +18,18 @@ sequenceDiagram
     participant Gemini as Google Gemini API
 
     User->>React: Enters prompt or clicks starter card
-    React->>FastAPI: POST /api/sessions/{session_id}/stream (prompt)
+    opt New conversation
+        React->>FastAPI: POST /api/sessions (title, system_instruction)
+        FastAPI->>DB: Create ChatSession
+    end
+    React->>FastAPI: POST /api/sessions/{session_id}/stream (prompt, model_name, image)
     FastAPI->>DB: Save User Message (role: 'user')
     FastAPI->>DB: Retrieve Chat History for Session
-    FastAPI->>Gemini: Start chat session & call send_message_stream()
+    FastAPI->>Gemini: Start chat session & call send_message(..., stream=True)
     
     loop Real-Time Server-Sent Events (SSE)
         Gemini-->>FastAPI: Stream response chunk
-        FastAPI-->>React: EventSource stream token chunk (`data: {"text": "..."}`)
+        FastAPI-->>React: SSE stream token chunk (`data: {"text": "..."}`)
         React-->>User: Append chunk to message bubble (Word-by-word render)
     end
 
@@ -38,10 +42,10 @@ sequenceDiagram
 
 | Layer | Technology | Key Dependencies |
 | :--- | :--- | :--- |
-| **Frontend** | React 19 + Vite | `lucide-react`, `react-markdown`, CSS Variables (Glassmorphism) |
-| **Backend** | Python 3.14 + FastAPI | `uvicorn`, `sqlalchemy`, `google-generativeai`, `pydantic`, `python-dotenv` |
+| **Frontend** | React 19 + Vite 8 | `lucide-react`, `react-markdown`, CSS Variables (Emerald/Sky Glassmorphism) |
+| **Backend** | Python 3.10+ + FastAPI | `uvicorn`, `sqlalchemy`, `google-generativeai`, `pydantic`, `python-dotenv` |
 | **Database** | SQLite | Managed via SQLAlchemy ORM with cascade deletion |
-| **AI Model** | Google Gemini | `gemini-1.5-flash` with system prompt customization |
+| **AI Model** | Google Gemini | `gemini-3.5-flash-lite` with system prompt customization |
 
 ---
 
@@ -60,12 +64,17 @@ wise-darwin/
 ├── frontend/
 │   ├── node_modules/         # React dependencies
 │   ├── src/
-│   │   ├── App.jsx           # Main Chat Interface & EventSource Reader
-│   │   ├── index.css         # Glassmorphism dark mode stylesheet
+│   │   ├── assets/
+│   │   │   └── AetherChat.svg # Custom emerald-to-sky AetherChat SVG logo
+│   │   ├── App.jsx           # Main Chat Interface & Streaming SSE Reader
+│   │   ├── index.css         # Emerald-sky glassmorphism dark mode stylesheet
 │   │   └── main.jsx          # React entry point
+│   ├── index.html            # App entry HTML & AetherChat favicon
 │   ├── package.json          # Node dependencies & scripts
 │   ├── postcss.config.js     # PostCSS local override
+│   ├── vercel.json           # Vercel SPA routing config
 │   └── vite.config.js        # Vite configuration
+├── render.yaml               # Render backend deployment config
 └── README.md                 # Project documentation & setup guide
 ```
 
@@ -78,7 +87,7 @@ The SQLite database (`chatbot.db`) consists of two main tables linked via foreig
 1. **`chat_sessions`**:
    * `id` (`String`, Primary Key): Unique UUID for each conversation.
    * `title` (`String`): Auto-generated summary title (from first user message).
-   * `system_instruction` (`Text`, Nullable): Custom persona instructions.
+   * `system_instruction` (`Text`, Nullable): Custom assistant instructions.
    * `created_at` (`DateTime`): Timestamp.
 
 2. **`messages`**:
@@ -86,6 +95,7 @@ The SQLite database (`chatbot.db`) consists of two main tables linked via foreig
    * `session_id` (`String`, Foreign Key): References `chat_sessions.id`.
    * `role` (`String`): `'user'` or `'model'`.
    * `content` (`Text`): Message content / Markdown text.
+   * `image_data` (`Text`, Nullable): Base64 image data URL for attached images.
    * `created_at` (`DateTime`): Timestamp.
 
 ---
@@ -93,7 +103,7 @@ The SQLite database (`chatbot.db`) consists of two main tables linked via foreig
 ## 🚦 How to Run the Application
 
 ### 1. Prerequisites
-* **Node.js** (v18 or higher)
+* **Node.js** (v20.19+ recommended for Vite 8)
 * **Python** (v3.10 or higher)
 * **Gemini API Key** (Free from [Google AI Studio](https://aistudio.google.com/))
 
@@ -181,13 +191,13 @@ The SQLite database (`chatbot.db`) consists of two main tables linked via foreig
 * 🔍 **Sidebar Search & Filtering**: Search bar to instantly filter conversation history by title or keyword.
 * 🖼️ **Image Lightbox Modal**: Click any attached message image to view it in a full-screen, centered glassmorphism lightbox popup.
 * 📸 **Image Upload & Vision Analysis**: Drag-and-drop or attach images (diagrams, photos, UI screenshots) for Gemini to inspect and describe in real-time.
-* 🤖 **Dynamic Model Selector**: Switch models seamlessly in the header (`gemini-1.5-flash`, `gemini-1.5-pro`, `gemini-2.0-flash-exp`).
-* 🎭 **AI Persona Studio**: 1-click preset switching between specialized personas (*Software Architect, Socratic Tutor, UI/UX Designer, Creative Copywriter*).
+* 🤖 **Dynamic Model Selector**: Switch models seamlessly in the header (`gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-flash-latest`).
+* 🎭 **Assistant Mode**: 1-click preset switching between specialized assistant roles (*General Assistant, Software Architect, Socratic Tutor, UI/UX Designer, Creative Copywriter*).
 * 📥 **Export Conversations**: Download conversations as formatted `.md` Markdown files, `.json` backups, or 1-click transcript copies.
 * 🎙️ **Voice Input (Speech-to-Text)**: Speak your prompts into the microphone with live transcription.
 * 🔊 **Read Aloud (Text-to-Speech)**: Listen to any assistant response read aloud with 1-click audio controls.
 * 💾 **Persistent Chat Sessions**: Chat history is automatically stored in SQLite and accessible via the sidebar.
-* 🎨 **Glassmorphism UI**: Custom dark mode layout with translucent blur cards, glowing highlights, and floating animations.
+* 🎨 **Emerald-Sky Glassmorphism UI**: Custom dark mode layout styled around the `AetherChat.svg` emerald-to-sky palette (`#10B981` → `#0EA5E9`), with translucent blur cards, glowing highlights, and floating animations.
 * 📝 **Markdown & Code Formatting**: Automatic rendering of bold text, bullet lists, and code blocks with a 1-click **Copy** button and language headers.
-* ⚙️ **Custom System Instructions**: Modal configuration panel allowing users to define persona rules (e.g., *"Act as a Senior Python Developer"*).
+* ⚙️ **Custom Instructions**: Header toggle opening the Custom System Instructions panel so users can define custom assistant rules (e.g., *"Act as a Senior Python Developer"*).
 * 🚀 **Starter Cards**: Quick-start prompt cards for new conversations.

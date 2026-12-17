@@ -16,10 +16,17 @@ from database import init_db, get_db, ChatSession, Message
 # Load environment variables
 load_dotenv()
 
-# Configure Gemini API Key
-api_key = os.getenv("GEMINI_API_KEY")
-if api_key:
-    genai.configure(api_key=api_key)
+PLACEHOLDER_API_KEYS = {"", "your_gemini_api_key_here"}
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+
+def get_configured_api_key() -> Optional[str]:
+    load_dotenv(override=True)
+    key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if key in PLACEHOLDER_API_KEYS:
+        return None
+    return key
+
 
 # Initialize database
 init_db()
@@ -59,7 +66,7 @@ class ImagePayload(BaseModel):
 
 class MessagePrompt(BaseModel):
     prompt: str
-    model_name: Optional[str] = "gemini-1.5-flash"
+    model_name: Optional[str] = DEFAULT_GEMINI_MODEL
     image: Optional[ImagePayload] = None
 
 @app.get("/")
@@ -72,7 +79,7 @@ def read_root():
 
 @app.get("/api/health")
 def health_check():
-    return {"status": "ok", "api_key_configured": bool(api_key)}
+    return {"status": "ok", "api_key_configured": bool(get_configured_api_key())}
 
 @app.post("/api/sessions")
 def create_session(session_data: SessionCreate, db: Session = Depends(get_db)):
@@ -172,15 +179,15 @@ def stream_chat(session_id: str, payload: MessagePrompt, db: Session = Depends(g
 
     def response_generator():
         # Check API key configuration on each request
-        current_api_key = os.getenv("GEMINI_API_KEY")
+        current_api_key = get_configured_api_key()
         if not current_api_key:
-            yield f"data: {json.dumps({'error': 'Gemini API key is not configured. Please set GEMINI_API_KEY in backend/.env or environment variables.'})}\n\n"
+            yield f"data: {json.dumps({'error': 'Gemini API key is not configured. Please add your GEMINI_API_KEY in backend/.env and try again.'})}\n\n"
             return
         
         try:
             genai.configure(api_key=current_api_key)
             # Create a generative model with selected model name
-            chosen_model = payload.model_name or "gemini-1.5-flash"
+            chosen_model = payload.model_name or DEFAULT_GEMINI_MODEL
             model_kwargs = {"model_name": chosen_model}
             if session.system_instruction:
                 model_kwargs["system_instruction"] = session.system_instruction
@@ -209,13 +216,15 @@ def stream_chat(session_id: str, payload: MessagePrompt, db: Session = Depends(g
             
             full_response_text = ""
             for chunk in response:
-                chunk_text = chunk.text
-                full_response_text += chunk_text
-                yield f"data: {json.dumps({'text': chunk_text})}\n\n"
+                chunk_text = getattr(chunk, "text", "") or ""
+                if chunk_text:
+                    full_response_text += chunk_text
+                    yield f"data: {json.dumps({'text': chunk_text})}\n\n"
             
             # After streaming is complete, save the model's message in a separate DB session
             # using a new DB context to avoid thread issues in generators
-            save_model_response(session_id, full_response_text)
+            if full_response_text:
+                save_model_response(session_id, full_response_text)
             
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"

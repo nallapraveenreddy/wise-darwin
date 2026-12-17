@@ -419,14 +419,15 @@ body {
 .welcome-logo {
   width: 64px;
   height: 64px;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(14, 165, 233, 0.14));
+  border: 1px solid rgba(16, 185, 129, 0.3);
   border-radius: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
   margin-bottom: 24px;
-  box-shadow: 0 8px 30px rgba(16, 185, 129, 0.35);
+  box-shadow: 0 8px 30px rgba(16, 185, 129, 0.25);
   animation: float 4s ease-in-out infinite;
 }
 
@@ -622,9 +623,10 @@ body {
 }
 
 .message-wrapper.model .message-avatar {
-  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(14, 165, 233, 0.14));
+  border: 1px solid rgba(16, 185, 129, 0.3);
   color: white;
-  box-shadow: 0 4px 10px rgba(16, 185, 129, 0.25);
+  box-shadow: 0 4px 10px rgba(16, 185, 129, 0.2);
 }
 
 .message-bubble {
@@ -1141,8 +1143,15 @@ body {
 }
 
 @keyframes previewFade {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .image-preview-thumb-container {
@@ -1173,7 +1182,7 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
 .image-preview-filename {
@@ -1221,8 +1230,13 @@ body {
 }
 
 @keyframes overlayFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .image-modal-content {
@@ -1241,8 +1255,15 @@ body {
 }
 
 @keyframes modalZoom {
-  from { transform: scale(0.92); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+  from {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 
 .image-modal-close {
