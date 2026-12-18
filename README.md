@@ -1,6 +1,11 @@
 # 🚀 AetherChat — AI Chatbot Application
 
-AetherChat is a modern, high-performance full-stack AI Chatbot application built with a **React (Vite)** frontend, a **FastAPI (Python)** backend, **SQLite** for persisting conversation logs, and **Google Gemini API (`gemini-3.5-flash-lite`)** for real-time streaming AI responses.
+AetherChat is a modern, high-performance full-stack AI Chatbot application built with a **React (Vite)** frontend, a **FastAPI (Python)** backend, **PostgreSQL (Neon) / SQLite** for persisting conversation logs, and **Google Gemini API (`gemini-3.5-flash-lite`)** for real-time streaming AI responses.
+
+### 🌐 Live Deployment
+* **Frontend (Vercel):** https://aetherchat-praveen.vercel.app
+* **Backend API (Render):** https://wise-darwin.onrender.com ([Health Check](https://wise-darwin.onrender.com/api/health))
+* **Database:** Neon PostgreSQL in production (SQLite fallback for local development)
 
 ---
 
@@ -43,8 +48,8 @@ sequenceDiagram
 | Layer | Technology | Key Dependencies |
 | :--- | :--- | :--- |
 | **Frontend** | React 19 + Vite 8 | `lucide-react`, `react-markdown`, CSS Variables (Emerald/Sky Glassmorphism) |
-| **Backend** | Python 3.10+ + FastAPI | `uvicorn`, `sqlalchemy`, `google-generativeai`, `pydantic`, `python-dotenv` |
-| **Database** | SQLite | Managed via SQLAlchemy ORM with cascade deletion |
+| **Backend** | Python 3.10+ + FastAPI | `uvicorn`, `sqlalchemy`, `psycopg[binary]`, `google-generativeai`, `pydantic`, `python-dotenv` |
+| **Database** | PostgreSQL (Neon) / SQLite | Managed via SQLAlchemy ORM (`pool_pre_ping=True`) with cascade deletion |
 | **AI Model** | Google Gemini | `gemini-3.5-flash-lite` with system prompt customization |
 
 ---
@@ -82,7 +87,7 @@ wise-darwin/
 
 ## 🗄️ Database Schema
 
-The SQLite database (`chatbot.db`) consists of two main tables linked via foreign key with `CASCADE` delete:
+The database (PostgreSQL via `DATABASE_URL` in production, or local SQLite `chatbot.db` in development) consists of two main tables linked via foreign key with `CASCADE` delete:
 
 1. **`chat_sessions`**:
    * `id` (`String`, Primary Key): Unique UUID for each conversation.
@@ -201,3 +206,19 @@ The SQLite database (`chatbot.db`) consists of two main tables linked via foreig
 * 📝 **Markdown & Code Formatting**: Automatic rendering of bold text, bullet lists, and code blocks with a 1-click **Copy** button and language headers.
 * ⚙️ **Custom Instructions**: Header toggle opening the Custom System Instructions panel so users can define custom assistant rules (e.g., *"Act as a Senior Python Developer"*).
 * 🚀 **Starter Cards**: Quick-start prompt cards for new conversations.
+
+---
+
+## ☁️ Production Deployment Architecture
+
+* **Frontend (`frontend/`) → Vercel**
+  * Configured with `frontend/vercel.json` for SPA routing.
+  * Environment variable: `VITE_API_BASE=https://wise-darwin.onrender.com/api`
+* **Backend (`backend/`) → Render**
+  * Configured via `render.yaml` (`uvicorn main:app --host 0.0.0.0 --port $PORT`, health check `/api/health`).
+  * Environment variables:
+    * `GEMINI_API_KEY`: Your Google Gemini API key
+    * `CORS_ORIGINS`: `https://aetherchat-praveen.vercel.app`
+    * `DATABASE_URL`: Neon PostgreSQL connection string (`postgresql://...`; normalized automatically to `postgresql+psycopg://` in `backend/database.py`)
+* **Database → Neon PostgreSQL**
+  * Tables (`chat_sessions`, `messages`) are automatically created on startup via `init_db()`.
