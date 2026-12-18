@@ -743,6 +743,17 @@ body {
   border-top-left-radius: 4px;
 }
 
+.message-bubble .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0;
+  margin: 10px 0;
+}
+
+.message-bubble .katex {
+  font-size: 1.02em;
+}
+
 /* Typing / Stream Indicator */
 .typing-indicator {
   display: flex;

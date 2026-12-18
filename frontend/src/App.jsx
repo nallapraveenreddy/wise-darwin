@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 import aetherChatLogo from './assets/AetherChat.svg';
 import {
   MessageSquare, Plus, Trash2, Settings, Send, Sparkles,
@@ -236,11 +239,15 @@ export default function App() {
 
     const cleanText = text
       .replace(/```[\s\S]*?```/g, ' Code block omitted. ')
+      .replace(/\$\$([\s\S]*?)\$\$/g, '$1')
+      .replace(/\$([^$\n]+)\$/g, '$1')
+      .replace(/\\times/g, ' times ')
+      .replace(/\\log/g, ' log ')
       .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
       .replace(/`([^`]+)`/g, '$1')
       .replace(/^#{1,6}\s+/gm, '')
       .replace(/^\s*[-*+]\s+/gm, '')
-      .replace(/[*_~>|]/g, '')
+      .replace(/[*_~>|\\]/g, '')
       .replace(/([^.!?:;\n])\n+/g, '$1. ')
       .replace(/\n+/g, ' ')
       .replace(/\s{2,}/g, ' ')
@@ -972,7 +979,11 @@ export default function App() {
                       <div className="message-bubble" style={{ maxWidth: '100%' }}>
                         {msg.role === 'model' ? (
                           msg.content ? (
-                            <ReactMarkdown components={MarkdownComponents}>
+                            <ReactMarkdown
+                              remarkPlugins={[remarkMath]}
+                              rehypePlugins={[rehypeKatex]}
+                              components={MarkdownComponents}
+                            >
                               {msg.content}
                             </ReactMarkdown>
                           ) : (
