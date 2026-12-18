@@ -136,6 +136,8 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState(null);
   const [apiConfigured, setApiConfigured] = useState(true);
   const [copiedCodeId, setCopiedCodeId] = useState(null);
+  const [copiedMsgId, setCopiedMsgId] = useState(null);
+  const copyMsgTimeoutRef = useRef(null);
 
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
@@ -622,6 +624,17 @@ export default function App() {
     setTimeout(() => setCopiedCodeId(null), 2000);
   };
 
+  const handleCopyResponse = async (msgId, text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsgId(msgId);
+      if (copyMsgTimeoutRef.current) clearTimeout(copyMsgTimeoutRef.current);
+      copyMsgTimeoutRef.current = setTimeout(() => setCopiedMsgId(null), 2000);
+    } catch {
+      setErrorMsg("Failed to copy response to clipboard.");
+    }
+  };
+
   const filteredSessions = sessions.filter(s =>
     s.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -1000,7 +1013,17 @@ export default function App() {
                       {msg.role === 'model' && msg.content && (
                         <div className="message-actions-toolbar">
                           <button
+                            className={`speak-btn ${copiedMsgId === msg.id ? 'copied' : ''}`}
+                            type="button"
+                            onClick={() => handleCopyResponse(msg.id, msg.content)}
+                            title={copiedMsgId === msg.id ? "Copied" : "Copy response"}
+                          >
+                            {copiedMsgId === msg.id ? <Check size={14} /> : <Copy size={14} />}
+                            <span>{copiedMsgId === msg.id ? "Copied" : "Copy"}</span>
+                          </button>
+                          <button
                             className={`speak-btn ${speakingMsgId === msg.id ? 'speaking' : ''}`}
+                            type="button"
                             onClick={() => handleSpeak(msg.id, msg.content)}
                             title={speakingMsgId === msg.id ? "Stop Read Aloud" : "Read Aloud"}
                           >

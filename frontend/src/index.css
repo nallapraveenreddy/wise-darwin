@@ -1067,6 +1067,13 @@ body {
   box-shadow: 0 0 8px rgba(56, 189, 248, 0.2);
 }
 
+.speak-btn.copied {
+  color: var(--color-primary);
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.3);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.2);
+}
+
 /* Export Chat Styling */
 .export-btn {
   background: var(--glass-bg);
