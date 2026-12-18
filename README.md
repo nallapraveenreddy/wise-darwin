@@ -195,7 +195,7 @@ The database (PostgreSQL via `DATABASE_URL` in production, or local SQLite `chat
 * ⚡ **Word-by-Word Response Streaming**: Tokens stream directly to the chat bubble as they generate.
 * 🔍 **Sidebar Search & Filtering**: Search bar to instantly filter conversation history by title or keyword.
 * 🖼️ **Image Lightbox Modal**: Click any attached message image to view it in a full-screen, centered glassmorphism lightbox popup.
-* 📸 **Image Upload & Vision Analysis**: Drag-and-drop or attach images (diagrams, photos, UI screenshots) for Gemini to inspect and describe in real-time.
+* 📸 **Multi-File Upload & Analysis (Drag-and-Drop)**: Drag-and-drop or attach images, PDFs, and text/code files (`.txt`, `.md`, `.csv`, `.json`, `.py`, `.js`, etc.) for Gemini to analyze in real-time.
 * 🤖 **Dynamic Model Selector**: Switch models seamlessly in the header (`gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-flash-latest`).
 * 🎭 **Assistant Mode**: 1-click preset switching between specialized assistant roles (*General Assistant, Software Architect, Socratic Tutor, UI/UX Designer, Creative Copywriter*).
 * 📥 **Export Conversations**: Download conversations as formatted `.md` Markdown files, `.json` backups, or 1-click transcript copies.

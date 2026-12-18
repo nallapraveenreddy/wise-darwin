@@ -1280,6 +1280,67 @@ body {
   border: 1px solid var(--glass-border);
 }
 
+.file-preview-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(14, 165, 233, 0.14));
+  color: var(--color-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.user-message-file-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: var(--glass-bg);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.user-message-file-card:hover {
+  background: var(--glass-bg-hover);
+  border-color: var(--color-primary);
+}
+
+.user-message-file-card > svg:first-child {
+  color: var(--color-accent);
+  flex-shrink: 0;
+}
+
+.user-message-file-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.user-message-file-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-message-file-type {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.user-message-file-dl {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
 .remove-image-btn {
   position: absolute;
   top: -6px;

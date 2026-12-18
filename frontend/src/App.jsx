@@ -14,6 +14,88 @@ import {
 
 const API_BASE = (import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000/api').replace(/\/+$/, '');
 
+const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024; // 15 MB
+const ACCEPTED_FILE_EXTENSIONS =
+  'image/*,.pdf,.txt,.md,.csv,.json,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.java,.c,.cpp,.go,.rs,.sql,.yaml,.yml,.log,.sh';
+
+const EXTENSION_MIME_MAP = {
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  csv: 'text/csv',
+  json: 'application/json',
+  xml: 'application/xml',
+  html: 'text/html',
+  css: 'text/css',
+  js: 'application/javascript',
+  jsx: 'text/plain',
+  ts: 'text/plain',
+  tsx: 'text/plain',
+  py: 'text/plain',
+  java: 'text/plain',
+  c: 'text/plain',
+  cpp: 'text/plain',
+  go: 'text/plain',
+  rs: 'text/plain',
+  sql: 'text/plain',
+  yaml: 'text/plain',
+  yml: 'text/plain',
+  log: 'text/plain',
+  sh: 'text/plain',
+};
+
+const TEXT_MIME_SET = new Set([
+  'application/json',
+  'application/xml',
+  'application/javascript',
+  'application/x-javascript',
+  'application/x-sh',
+  'application/sql',
+  'application/x-yaml',
+]);
+
+const resolveAttachmentMimeType = (file) => {
+  const rawMime = (file?.type || '').toLowerCase();
+  if (rawMime) return rawMime;
+  const ext = (file?.name || '').split('.').pop()?.toLowerCase();
+  return EXTENSION_MIME_MAP[ext] || '';
+};
+
+const isSupportedAttachmentMime = (mimeType) =>
+  mimeType.startsWith('image/') ||
+  mimeType === 'application/pdf' ||
+  mimeType.startsWith('text/') ||
+  TEXT_MIME_SET.has(mimeType);
+
+const embedFileNameInDataUrl = (dataUrl, mimeType, fileName) => {
+  const base64Marker = ';base64,';
+  const idx = dataUrl.indexOf(base64Marker);
+  if (idx === -1) return dataUrl;
+  const safeMime = mimeType || 'application/octet-stream';
+  const encodedName = encodeURIComponent(fileName);
+  return `data:${safeMime};name=${encodedName}${dataUrl.slice(idx)}`;
+};
+
+const parseAttachmentData = (rawDataUrl) => {
+  if (!rawDataUrl || typeof rawDataUrl !== 'string') return null;
+  const commaIdx = rawDataUrl.indexOf(',');
+  const header = commaIdx !== -1 ? rawDataUrl.slice(0, commaIdx) : '';
+  const mimeMatch = /^data:([^;,]+)/i.exec(header);
+  const mimeType = (mimeMatch ? mimeMatch[1] : 'application/octet-stream').toLowerCase();
+  const nameMatch = /;name=([^;]+)/i.exec(header);
+  let fileName = nameMatch ? decodeURIComponent(nameMatch[1]) : '';
+  if (!fileName) {
+    fileName = mimeType === 'application/pdf' ? 'Attached PDF' : 'Attached File';
+  }
+  return {
+    src: rawDataUrl,
+    mimeType,
+    fileName,
+    isImage: mimeType.startsWith('image/'),
+    isPdf: mimeType === 'application/pdf',
+  };
+};
+
 const MODEL_OPTIONS = [
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (⚡ Fast)' },
   { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (🚀 Balanced)' },
@@ -295,22 +377,34 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleEsc);
   }, [isImageModalOpen]);
 
-  // Shared Image File Processor (file picker & drag-and-drop)
+  // Shared Attachment Processor (file picker & drag-and-drop)
   const processImageFile = (file) => {
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setErrorMsg("Please select a valid image file (PNG, JPG, WEBP, etc.).");
+    const mimeType = resolveAttachmentMimeType(file);
+    if (!isSupportedAttachmentMime(mimeType)) {
+      setErrorMsg("Unsupported file type. Attach an image, PDF, or text/code file (.txt, .md, .csv, .json, .py, .js, etc.).");
+      return;
+    }
+
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setErrorMsg("File is too large (max 15 MB). Please choose a smaller file.");
       return;
     }
 
     const reader = new FileReader();
     reader.onload = () => {
+      const isImage = mimeType.startsWith('image/');
+      const dataUrl = isImage
+        ? reader.result
+        : embedFileNameInDataUrl(reader.result, mimeType, file.name);
+
       setAttachedImage({
         file: file,
-        preview: reader.result,
-        mime_type: file.type,
-        data: reader.result
+        preview: dataUrl,
+        mime_type: mimeType,
+        data: dataUrl,
+        isImage,
       });
     };
     reader.readAsDataURL(file);
@@ -550,10 +644,11 @@ export default function App() {
     }
 
     const userMsgId = Date.now();
+    const defaultLabel = currentImage?.isImage ? "Analyze this image" : "Analyze this file";
     const userMsg = {
       id: userMsgId,
       role: 'user',
-      content: text || "Analyze this image",
+      content: text || defaultLabel,
       imagePreview: currentImage ? currentImage.preview : null
     };
 
@@ -587,14 +682,15 @@ export default function App() {
       }
 
       const payloadBody = {
-        prompt: text || "Analyze this attached image in detail.",
+        prompt: text || (currentImage?.isImage ? "Analyze this attached image in detail." : "Analyze this attached file in detail."),
         model_name: selectedModel
       };
 
       if (currentImage) {
         payloadBody.image = {
           mime_type: currentImage.mime_type,
-          data: currentImage.data
+          data: currentImage.data,
+          file_name: currentImage.file?.name || null
         };
       }
 
@@ -848,7 +944,7 @@ export default function App() {
           <div className="drop-overlay">
             <div className="drop-overlay-card">
               <Image size={34} />
-              <span>Drop an image here to attach for Vision analysis</span>
+              <span>Drop an image, PDF, or text/code file here to attach</span>
             </div>
           </div>
         )}
@@ -1054,15 +1150,38 @@ export default function App() {
                       </div>
                     )}
                     <div className="message-bubble-container">
-                      {(msg.image_data || msg.imagePreview) && (
-                        <img
-                          src={msg.image_data || msg.imagePreview}
-                          alt="User uploaded attachment"
-                          className="user-message-image clickable"
-                          onClick={() => handleImageClick(msg.image_data || msg.imagePreview)}
-                          title="Click to view"
-                        />
-                      )}
+                      {(() => {
+                        const attachment = parseAttachmentData(msg.image_data || msg.imagePreview);
+                        if (!attachment) return null;
+                        if (attachment.isImage) {
+                          return (
+                            <img
+                              src={attachment.src}
+                              alt="User uploaded attachment"
+                              className="user-message-image clickable"
+                              onClick={() => handleImageClick(attachment.src)}
+                              title="Click to view"
+                            />
+                          );
+                        }
+                        return (
+                          <a
+                            href={attachment.src}
+                            download={attachment.fileName}
+                            className="user-message-file-card"
+                            title={`Download ${attachment.fileName}`}
+                          >
+                            <FileText size={18} />
+                            <div className="user-message-file-meta">
+                              <span className="user-message-file-name">{attachment.fileName}</span>
+                              <span className="user-message-file-type">
+                                {attachment.isPdf ? 'PDF Document' : 'Text / Code File'}
+                              </span>
+                            </div>
+                            <Download size={14} className="user-message-file-dl" />
+                          </a>
+                        );
+                      })()}
                       <div className="message-bubble" style={{ maxWidth: '100%' }}>
                         {msg.role === 'model' ? (
                           msg.content ? (
@@ -1118,12 +1237,18 @@ export default function App() {
 
         {/* Input Bar */}
         <div className="input-area-container">
-          {/* Image Attachment Preview Bar */}
+          {/* Attachment Preview Bar */}
           {attachedImage && (
             <div className="image-preview-bar">
               <div className="image-preview-thumb-container">
-                <img src={attachedImage.preview} alt="Upload preview" className="image-preview-thumb" />
-                <button className="remove-image-btn" onClick={handleRemoveImage} title="Remove image">
+                {attachedImage.isImage ? (
+                  <img src={attachedImage.preview} alt="Upload preview" className="image-preview-thumb" />
+                ) : (
+                  <div className="file-preview-badge">
+                    <FileText size={20} />
+                  </div>
+                )}
+                <button className="remove-image-btn" onClick={handleRemoveImage} title="Remove attachment">
                   <X size={12} />
                 </button>
               </div>
@@ -1139,7 +1264,7 @@ export default function App() {
               placeholder={
                 isListening
                   ? "Listening to your voice... Speak now..."
-                  : (activeSessionId ? "Message AetherChat or attach image..." : "Ask anything or attach an image...")
+                  : (activeSessionId ? "Message AetherChat or drop a file..." : "Ask anything or drop an image, PDF, or code file...")
               }
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
@@ -1151,14 +1276,14 @@ export default function App() {
               type="file"
               ref={fileInputRef}
               style={{ display: 'none' }}
-              accept="image/*"
+              accept={ACCEPTED_FILE_EXTENSIONS}
               onChange={handleImageSelect}
             />
 
             <button
               className="attach-btn"
               onClick={() => fileInputRef.current?.click()}
-              title="Attach Image for Vision Analysis"
+              title="Attach Image, PDF, or Text/Code File"
               type="button"
             >
               <Paperclip size={16} />

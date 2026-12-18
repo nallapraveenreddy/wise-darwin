@@ -2,6 +2,7 @@ import os
 import json
 import uuid
 import base64
+from urllib.parse import unquote
 from typing import Optional
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.responses import StreamingResponse
@@ -60,9 +61,21 @@ class SessionResponse(BaseModel):
     class Config:
         from_attributes = True
 
+TEXT_ATTACHMENT_MIME_TYPES = {
+    "application/json",
+    "application/xml",
+    "application/javascript",
+    "application/x-javascript",
+    "application/x-sh",
+    "application/sql",
+    "application/x-yaml",
+}
+
+
 class ImagePayload(BaseModel):
     mime_type: str
-    data: str # Base64 string
+    data: str # Base64 string or data URL
+    file_name: Optional[str] = None
 
 class MessagePrompt(BaseModel):
     prompt: str
@@ -194,20 +207,34 @@ def stream_chat(session_id: str, payload: MessagePrompt, db: Session = Depends(g
             
             model = genai.GenerativeModel(**model_kwargs)
             chat = model.start_chat(history=history)
-            # Build payload content parts (supports prompt + optional image attachment)
+            # Build payload content parts (supports prompt + optional image, PDF, or text/code attachment)
             send_content = []
             if payload.image and payload.image.data:
                 try:
-                    raw_b64 = payload.image.data
-                    if "," in raw_b64:
-                        raw_b64 = raw_b64.split(",", 1)[1]
-                    img_bytes = base64.b64decode(raw_b64)
-                    send_content.append({
-                        "mime_type": payload.image.mime_type,
-                        "data": img_bytes
-                    })
-                except Exception as img_err:
-                    print(f"Error decoding image data: {img_err}")
+                    raw_data = payload.image.data
+                    header = ""
+                    raw_b64 = raw_data
+                    if "," in raw_data:
+                        header, raw_b64 = raw_data.split(",", 1)
+
+                    file_bytes = base64.b64decode(raw_b64)
+                    mime_type = (payload.image.mime_type or "").split(";", 1)[0].strip().lower()
+                    file_name = payload.image.file_name
+                    if not file_name and ";name=" in header:
+                        encoded_name = header.split(";name=", 1)[1].split(";", 1)[0]
+                        file_name = unquote(encoded_name)
+
+                    if mime_type.startswith("text/") or mime_type in TEXT_ATTACHMENT_MIME_TYPES:
+                        decoded_text = file_bytes.decode("utf-8", errors="replace")
+                        label = file_name or mime_type
+                        send_content.append(f"Attached file ({label}):\n```\n{decoded_text}\n```")
+                    else:
+                        send_content.append({
+                            "mime_type": mime_type or "application/octet-stream",
+                            "data": file_bytes
+                        })
+                except Exception as attach_err:
+                    print(f"Error decoding attachment data: {attach_err}")
             
             send_content.append(payload.prompt)
 
