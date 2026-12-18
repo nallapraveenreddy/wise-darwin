@@ -6,7 +6,7 @@ import {
   User, Bot, Check, Copy, X, AlertTriangle, Compass,
   Terminal, ShieldAlert, Cpu, Mic, MicOff, Volume2, VolumeX,
   Layers, Download, FileText, FileJson, UserCheck, Paperclip, Image,
-  Search
+  Search, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 
 const API_BASE = (import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000/api').replace(/\/+$/, '');
@@ -110,6 +110,17 @@ export default function App() {
 
   // Export Menu state
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+
+  // Sidebar Drawer / Collapse state (open by default on desktop, closed on mobile/tablet)
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() => (
+    typeof window !== 'undefined' ? window.innerWidth > 900 : true
+  ));
+
+  const closeSidebarOnMobile = () => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+      setIsSidebarOpen(false);
+    }
+  };
 
   // Voice Input (Speech-to-Text) & Read Aloud (Text-to-Speech) states
   const [isListening, setIsListening] = useState(false);
@@ -653,19 +664,39 @@ export default function App() {
 
   return (
     <div className="app-container">
+      {isSidebarOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setIsSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Sidebar */}
-      <div className="sidebar">
+      <div className={`sidebar ${isSidebarOpen ? 'open' : 'collapsed'}`}>
         <div className="sidebar-header">
-          <div className="logo-icon">
-            <img src={aetherChatLogo} alt="AetherChat" width={20} height={20} />
+          <div className="sidebar-brand">
+            <div className="logo-icon">
+              <img src={aetherChatLogo} alt="AetherChat" width={20} height={20} />
+            </div>
+            <div className="logo-text">AetherChat</div>
           </div>
-          <div className="logo-text">AetherChat</div>
+          <button
+            className="sidebar-close-btn"
+            type="button"
+            onClick={() => setIsSidebarOpen(false)}
+            aria-label="Close sidebar"
+            title="Close sidebar"
+          >
+            <PanelLeftClose size={18} />
+          </button>
         </div>
 
         <button className="new-chat-btn" onClick={() => {
           setActiveSessionId(null);
           setMessages([]);
           setAttachedImage(null);
+          closeSidebarOnMobile();
         }}>
           <Plus size={16} /> New Chat
         </button>
@@ -701,7 +732,10 @@ export default function App() {
               <div
                 key={session.id}
                 className={`session-item ${session.id === activeSessionId ? 'active' : ''}`}
-                onClick={() => setActiveSessionId(session.id)}
+                onClick={() => {
+                  setActiveSessionId(session.id);
+                  closeSidebarOnMobile();
+                }}
               >
                 <div className="session-info">
                   <MessageSquare size={16} />
@@ -736,15 +770,25 @@ export default function App() {
 
         {/* Chat Header */}
         <div className="chat-header">
-          <div className="chat-header-info">
-            <h1 className="chat-header-title">
-              {activeSessionId
-                ? (sessions.find(s => s.id === activeSessionId)?.title || "Conversation")
-                : "New Conversation"}
-            </h1>
-            <p className="chat-header-subtitle">
-              Active Model: <strong>{MODEL_OPTIONS.find(m => m.id === selectedModel)?.label}</strong> • SQLite Memory
-            </p>
+          <div className="chat-header-left">
+            {!isSidebarOpen && (
+              <button
+                className="sidebar-open-btn"
+                type="button"
+                onClick={() => setIsSidebarOpen(true)}
+                aria-label="Open sidebar"
+                title="Open sidebar"
+              >
+                <PanelLeftOpen size={18} />
+              </button>
+            )}
+            <div className="chat-header-info">
+              <h1 className="chat-header-title">
+                {activeSessionId
+                  ? (sessions.find(s => s.id === activeSessionId)?.title || "Conversation")
+                  : "New Conversation"}
+              </h1>
+            </div>
           </div>
 
           <div className="header-actions">
@@ -915,7 +959,7 @@ export default function App() {
                         <img src={aetherChatLogo} alt="AetherChat" width={22} height={22} />
                       </div>
                     )}
-                    <div className="message-bubble-container" style={{ position: 'relative', maxWidth: '80%' }}>
+                    <div className="message-bubble-container">
                       {(msg.image_data || msg.imagePreview) && (
                         <img
                           src={msg.image_data || msg.imagePreview}
