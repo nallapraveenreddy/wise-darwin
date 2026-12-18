@@ -98,9 +98,11 @@ export default function App() {
   // Model Selection state
   const [selectedModel, setSelectedModel] = useState('gemini-3.5-flash-lite');
 
-  // Image Attachment state
+  // Image Attachment & Drag-and-Drop state
   const [attachedImage, setAttachedImage] = useState(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const fileInputRef = useRef(null);
+  const dragCounterRef = useRef(0);
 
   // Image Lightbox Modal state
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
@@ -281,9 +283,20 @@ export default function App() {
     setIsImageModalOpen(true);
   };
 
-  // Image Selection Handler
-  const handleImageSelect = (e) => {
-    const file = e.target.files[0];
+  // Close image modal on Escape key
+  useEffect(() => {
+    if (!isImageModalOpen) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        setIsImageModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isImageModalOpen]);
+
+  // Shared Image File Processor (file picker & drag-and-drop)
+  const processImageFile = (file) => {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
@@ -301,6 +314,53 @@ export default function App() {
       });
     };
     reader.readAsDataURL(file);
+  };
+
+  // Image Selection Handler
+  const handleImageSelect = (e) => {
+    processImageFile(e.target.files[0]);
+  };
+
+  const hasDraggedFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+
+  const handleDragEnter = (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current += 1;
+    setIsDraggingFile(true);
+  };
+
+  const handleDragOver = (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  };
+
+  const handleDragLeave = (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    if (dragCounterRef.current === 0) {
+      setIsDraggingFile(false);
+    }
+  };
+
+  const handleDrop = (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current = 0;
+    setIsDraggingFile(false);
+
+    const file = e.dataTransfer?.files?.[0];
+    if (file) {
+      processImageFile(file);
+    }
   };
 
   const handleRemoveImage = () => {
@@ -777,7 +837,21 @@ export default function App() {
       </div>
 
       {/* Main Chat Area */}
-      <div className="chat-main">
+      <div
+        className="chat-main"
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        {isDraggingFile && (
+          <div className="drop-overlay">
+            <div className="drop-overlay-card">
+              <Image size={34} />
+              <span>Drop an image here to attach for Vision analysis</span>
+            </div>
+          </div>
+        )}
         {errorMsg && (
           <div className="toast">
             <ShieldAlert size={16} />
@@ -1116,12 +1190,32 @@ export default function App() {
 
       {/* Full-size Image Lightbox Popup Modal */}
       {isImageModalOpen && selectedImageSrc && (
-        <div className="image-modal-overlay" onClick={() => setIsImageModalOpen(false)}>
+        <div
+          className="image-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Image preview"
+          onClick={() => setIsImageModalOpen(false)}
+        >
           <div className="image-modal-content" onClick={(e) => e.stopPropagation()}>
-            <button className="image-modal-close" onClick={() => setIsImageModalOpen(false)} title="Close">
-              <X size={20} />
-            </button>
-            <img src={selectedImageSrc} alt="Full-size attachment" className="image-modal-image" />
+            <div className="image-modal-header">
+              <div className="image-modal-title">
+                <Image size={16} />
+                <span>Image Preview</span>
+              </div>
+              <button
+                className="image-modal-close"
+                type="button"
+                onClick={() => setIsImageModalOpen(false)}
+                title="Close (Esc)"
+                aria-label="Close image preview"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="image-modal-body">
+              <img src={selectedImageSrc} alt="Full-size attachment" className="image-modal-image" />
+            </div>
           </div>
         </div>
       )}

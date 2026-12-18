@@ -19,7 +19,7 @@ sequenceDiagram
     actor User as User / Browser
     participant React as React Frontend (Vite)
     participant FastAPI as FastAPI Backend (Port 8000)
-    participant DB as SQLite Database (chatbot.db)
+    participant DB as PostgreSQL / SQLite Database
     participant Gemini as Google Gemini API
 
     User->>React: Enters prompt or clicks starter card
@@ -47,7 +47,7 @@ sequenceDiagram
 
 | Layer | Technology | Key Dependencies |
 | :--- | :--- | :--- |
-| **Frontend** | React 19 + Vite 8 | `lucide-react`, `react-markdown`, CSS Variables (Emerald/Sky Glassmorphism) |
+| **Frontend** | React 19 + Vite 8 | `lucide-react`, `react-markdown`, `remark-math`, `rehype-katex`, `katex`, CSS Variables (Emerald/Sky Glassmorphism) |
 | **Backend** | Python 3.10+ + FastAPI | `uvicorn`, `sqlalchemy`, `psycopg[binary]`, `google-generativeai`, `pydantic`, `python-dotenv` |
 | **Database** | PostgreSQL (Neon) / SQLite | Managed via SQLAlchemy ORM (`pool_pre_ping=True`) with cascade deletion |
 | **AI Model** | Google Gemini | `gemini-3.5-flash-lite` with system prompt customization |
@@ -60,7 +60,7 @@ sequenceDiagram
 wise-darwin/
 ├── backend/
 │   ├── venv/                 # Python Virtual Environment
-│   ├── database.py           # SQLAlchemy SQLite Engine & Models
+│   ├── database.py           # SQLAlchemy PostgreSQL/SQLite Engine & Models
 │   ├── main.py               # FastAPI Endpoints & SSE Streaming Generator
 │   ├── requirements.txt      # Backend dependencies
 │   ├── test_db.py            # Database integrity unit tests
@@ -200,10 +200,11 @@ The database (PostgreSQL via `DATABASE_URL` in production, or local SQLite `chat
 * 🎭 **Assistant Mode**: 1-click preset switching between specialized assistant roles (*General Assistant, Software Architect, Socratic Tutor, UI/UX Designer, Creative Copywriter*).
 * 📥 **Export Conversations**: Download conversations as formatted `.md` Markdown files, `.json` backups, or 1-click transcript copies.
 * 🎙️ **Voice Input (Speech-to-Text)**: Speak your prompts into the microphone with live transcription.
-* 🔊 **Read Aloud (Text-to-Speech)**: Listen to any assistant response read aloud with 1-click audio controls.
-* 💾 **Persistent Chat Sessions**: Chat history is automatically stored in SQLite and accessible via the sidebar.
+* 🔊 **Read Aloud & Voice Selector (Text-to-Speech)**: Listen to any assistant response read aloud at a clear pace, with a header voice character selector and Markdown/LaTeX cleanup.
+* 💾 **Persistent Chat Sessions**: Chat history is automatically stored in PostgreSQL (Neon) / SQLite and accessible via the sidebar.
 * 🎨 **Emerald-Sky Glassmorphism UI**: Custom dark mode layout styled around the `AetherChat.svg` emerald-to-sky palette (`#10B981` → `#0EA5E9`), with translucent blur cards, glowing highlights, and floating animations.
-* 📝 **Markdown & Code Formatting**: Automatic rendering of bold text, bullet lists, and code blocks with a 1-click **Copy** button and language headers.
+* 📱 **Responsive Layout & Collapsible Sidebar**: Adapts across desktop, tablet, and mobile screens with desktop sidebar collapse/expand toggles and a mobile slide-out drawer.
+* 📝 **Markdown, LaTeX Math & Code Formatting**: Renders Markdown, KaTeX math (`$...$` / `$$...$$`), and syntax-highlighted code blocks with 1-click **Copy** buttons for both code blocks and full assistant responses.
 * ⚙️ **Custom Instructions**: Header toggle opening the Custom System Instructions panel so users can define custom assistant rules (e.g., *"Act as a Senior Python Developer"*).
 * 🚀 **Starter Cards**: Quick-start prompt cards for new conversations.
 
