@@ -4,7 +4,7 @@ import uuid
 import base64
 from urllib.parse import unquote
 from typing import Optional
-from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -12,10 +12,17 @@ from sqlalchemy.orm import Session
 from dotenv import load_dotenv
 import google.generativeai as genai
 
-from database import init_db, get_db, ChatSession, Message
-
-# Load environment variables
+# Load environment variables before importing modules that read os.getenv()
 load_dotenv()
+
+from database import init_db, get_db, User, ChatSession, Message
+from auth import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    serialize_user,
+    get_current_user,
+)
 
 PLACEHOLDER_API_KEYS = {"", "your_gemini_api_key_here"}
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
@@ -48,6 +55,15 @@ app.add_middleware(
 )
 
 # Pydantic Schemas
+class RegisterRequest(BaseModel):
+    name: str
+    email: str
+    password: str
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
 class SessionCreate(BaseModel):
     title: Optional[str] = "New Conversation"
     system_instruction: Optional[str] = None
@@ -82,6 +98,16 @@ class MessagePrompt(BaseModel):
     model_name: Optional[str] = DEFAULT_GEMINI_MODEL
     image: Optional[ImagePayload] = None
 
+class GuestHistoryMessage(BaseModel):
+    role: str
+    content: str
+
+class GuestMessagePrompt(BaseModel):
+    prompt: str
+    model_name: Optional[str] = DEFAULT_GEMINI_MODEL
+    system_instruction: Optional[str] = None
+    history: list[GuestHistoryMessage] = []
+
 @app.get("/")
 def read_root():
     return {
@@ -94,11 +120,80 @@ def read_root():
 def health_check():
     return {"status": "ok", "api_key_configured": bool(get_configured_api_key())}
 
+# Auth Endpoints
+@app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
+def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
+    name = (payload.name or "").strip()
+    email = (payload.email or "").strip().lower()
+    password = payload.password or ""
+
+    if not name:
+        raise HTTPException(status_code=400, detail="Name is required.")
+    if not email or "@" not in email or "." not in email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if len(password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
+
+    existing = db.query(User).filter(User.email == email).first()
+    if existing:
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+
+    user = User(
+        id=uuid.uuid4().hex,
+        email=email,
+        name=name,
+        password_hash=hash_password(password),
+        auth_provider="local",
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    token = create_access_token(user.id, user.email)
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": serialize_user(user),
+    }
+
+@app.post("/api/auth/login")
+def login_user(payload: LoginRequest, db: Session = Depends(get_db)):
+    email = (payload.email or "").strip().lower()
+    password = payload.password or ""
+
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    if not user.password_hash:
+        raise HTTPException(
+            status_code=401,
+            detail="This account uses external sign-in. Please continue with your linked provider.",
+        )
+    if not verify_password(password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    token = create_access_token(user.id, user.email)
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": serialize_user(user),
+    }
+
+@app.get("/api/auth/me")
+def get_me(current_user: User = Depends(get_current_user)):
+    return serialize_user(current_user)
+
+# User-Scoped Session & Chat Endpoints
 @app.post("/api/sessions")
-def create_session(session_data: SessionCreate, db: Session = Depends(get_db)):
+def create_session(
+    session_data: SessionCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     session_id = uuid.uuid4().hex
     db_session = ChatSession(
         id=session_id,
+        user_id=current_user.id,
         title=session_data.title,
         system_instruction=session_data.system_instruction
     )
@@ -113,8 +208,16 @@ def create_session(session_data: SessionCreate, db: Session = Depends(get_db)):
     }
 
 @app.get("/api/sessions")
-def list_sessions(db: Session = Depends(get_db)):
-    sessions = db.query(ChatSession).order_by(ChatSession.created_at.desc()).all()
+def list_sessions(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    sessions = (
+        db.query(ChatSession)
+        .filter(ChatSession.user_id == current_user.id)
+        .order_by(ChatSession.created_at.desc())
+        .all()
+    )
     return [
         {
             "id": s.id,
@@ -125,8 +228,16 @@ def list_sessions(db: Session = Depends(get_db)):
     ]
 
 @app.delete("/api/sessions/{session_id}")
-def delete_session(session_id: str, db: Session = Depends(get_db)):
-    session = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+def delete_session(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    session = (
+        db.query(ChatSession)
+        .filter(ChatSession.id == session_id, ChatSession.user_id == current_user.id)
+        .first()
+    )
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     db.delete(session)
@@ -134,8 +245,16 @@ def delete_session(session_id: str, db: Session = Depends(get_db)):
     return {"status": "success", "message": "Session deleted"}
 
 @app.get("/api/sessions/{session_id}/messages")
-def get_messages(session_id: str, db: Session = Depends(get_db)):
-    session = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+def get_messages(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    session = (
+        db.query(ChatSession)
+        .filter(ChatSession.id == session_id, ChatSession.user_id == current_user.id)
+        .first()
+    )
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
@@ -151,9 +270,18 @@ def get_messages(session_id: str, db: Session = Depends(get_db)):
     ]
 
 @app.post("/api/sessions/{session_id}/stream")
-def stream_chat(session_id: str, payload: MessagePrompt, db: Session = Depends(get_db)):
-    # Verify session exists
-    session = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+def stream_chat(
+    session_id: str,
+    payload: MessagePrompt,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Verify session exists and belongs to the authenticated user
+    session = (
+        db.query(ChatSession)
+        .filter(ChatSession.id == session_id, ChatSession.user_id == current_user.id)
+        .first()
+    )
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
@@ -253,6 +381,48 @@ def stream_chat(session_id: str, payload: MessagePrompt, db: Session = Depends(g
             if full_response_text:
                 save_model_response(session_id, full_response_text)
             
+        except Exception as e:
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+
+    return StreamingResponse(response_generator(), media_type="text/event-stream")
+
+@app.post("/api/guest/stream")
+def guest_stream_chat(payload: GuestMessagePrompt):
+    """Temporary guest-mode chat endpoint: no DB persistence and no file attachments."""
+    prompt = (payload.prompt or "").strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail="Prompt cannot be empty.")
+
+    # Build bounded in-memory history in Gemini format
+    history = []
+    for msg in payload.history[-20:]:
+        if msg.role in ("user", "model") and (msg.content or "").strip():
+            history.append({
+                "role": msg.role,
+                "parts": [msg.content],
+            })
+
+    def response_generator():
+        current_api_key = get_configured_api_key()
+        if not current_api_key:
+            yield f"data: {json.dumps({'error': 'Gemini API key is not configured. Please add your GEMINI_API_KEY in backend/.env and try again.'})}\n\n"
+            return
+
+        try:
+            genai.configure(api_key=current_api_key)
+            chosen_model = payload.model_name or DEFAULT_GEMINI_MODEL
+            model_kwargs = {"model_name": chosen_model}
+            if payload.system_instruction:
+                model_kwargs["system_instruction"] = payload.system_instruction
+
+            model = genai.GenerativeModel(**model_kwargs)
+            chat = model.start_chat(history=history)
+            response = chat.send_message([prompt], stream=True)
+
+            for chunk in response:
+                chunk_text = getattr(chunk, "text", "") or ""
+                if chunk_text:
+                    yield f"data: {json.dumps({'text': chunk_text})}\n\n"
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 

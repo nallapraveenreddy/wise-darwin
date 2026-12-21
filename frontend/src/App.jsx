@@ -4,15 +4,17 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import aetherChatLogo from './assets/AetherChat.svg';
+import AuthScreen from './components/AuthScreen.jsx';
 import {
   MessageSquare, Plus, Trash2, Settings, Send, Sparkles,
   User, Bot, Check, Copy, X, AlertTriangle, Compass,
   Terminal, ShieldAlert, Cpu, Mic, MicOff, Volume2, VolumeX,
   Layers, Download, FileText, FileJson, UserCheck, Paperclip, Image,
-  Search, PanelLeftClose, PanelLeftOpen
+  Search, PanelLeftClose, PanelLeftOpen, LogOut, LogIn, Lock
 } from 'lucide-react';
 
 const API_BASE = (import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000/api').replace(/\/+$/, '');
+const AUTH_TOKEN_KEY = 'aetherchat_token';
 
 const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024; // 15 MB
 const ACCEPTED_FILE_EXTENSIONS =
@@ -168,6 +170,18 @@ const STARTER_PROMPTS = [
 ];
 
 export default function App() {
+  // Authentication state
+  const [authToken, setAuthToken] = useState(() => (
+    typeof window !== 'undefined' ? (window.localStorage.getItem(AUTH_TOKEN_KEY) || '') : ''
+  ));
+  const [currentUser, setCurrentUser] = useState(null);
+  const [isAuthChecking, setIsAuthChecking] = useState(() => (
+    typeof window !== 'undefined' ? Boolean(window.localStorage.getItem(AUTH_TOKEN_KEY)) : false
+  ));
+  const [isGuest, setIsGuest] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
+
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -381,6 +395,11 @@ export default function App() {
   const processImageFile = (file) => {
     if (!file) return;
 
+    if (isGuest) {
+      setErrorMsg("Please sign in to upload attachments.");
+      return;
+    }
+
     const mimeType = resolveAttachmentMimeType(file);
     if (!isSupportedAttachmentMime(mimeType)) {
       setErrorMsg("Unsupported file type. Attach an image, PDF, or text/code file (.txt, .md, .csv, .json, .py, .js, etc.).");
@@ -450,6 +469,11 @@ export default function App() {
     e.stopPropagation();
     dragCounterRef.current = 0;
     setIsDraggingFile(false);
+
+    if (isGuest) {
+      setErrorMsg("Please sign in to upload attachments.");
+      return;
+    }
 
     const file = e.dataTransfer?.files?.[0];
     if (file) {
@@ -528,13 +552,168 @@ export default function App() {
       });
   }, []);
 
-  // Fetch all chat sessions on mount
+  const handleLogout = (expiredMessage = null, expired = false) => {
+    window.localStorage.removeItem(AUTH_TOKEN_KEY);
+    setAuthToken('');
+    setCurrentUser(null);
+    setIsGuest(false);
+    setAuthNotice(expiredMessage || '');
+    setSessionExpired(expired);
+    setSessions([]);
+    setActiveSessionId(null);
+    setMessages([]);
+    setInputText('');
+    setAttachedImage(null);
+    setSearchQuery('');
+    setIsExportMenuOpen(false);
+    setIsSettingsOpen(false);
+    setSystemInstruction('');
+    setTempSystemInstruction('');
+    setErrorMsg(null);
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      setSpeakingMsgId(null);
+    }
+  };
+
+  const handleContinueAsGuest = () => {
+    setIsGuest(true);
+    setSessionExpired(false);
+    setAuthNotice('');
+    setSessions([]);
+    setActiveSessionId(null);
+    setMessages([]);
+    setInputText('');
+    setAttachedImage(null);
+    setErrorMsg(null);
+  };
+
+  const handleAuthSuccess = (token, user) => {
+    window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+    setAuthToken(token);
+    setCurrentUser(user);
+    setIsGuest(false);
+    setSessionExpired(false);
+    setAuthNotice('');
+    setSessions([]);
+    setActiveSessionId(null);
+    setMessages([]);
+    setErrorMsg(null);
+  };
+
+  const authFetch = async (url, options = {}) => {
+    const storedToken = window.localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!storedToken) {
+      handleLogout("Your session expired. Please sign in again.", true);
+      throw new Error("Authentication required. Please sign in again.");
+    }
+    const headers = {
+      ...(options.headers || {}),
+      Authorization: `Bearer ${storedToken}`,
+    };
+    const res = await fetch(url, { ...options, headers });
+    if (res.status === 401) {
+      handleLogout("Your session expired. Please sign in again.", true);
+      throw new Error("Authentication required. Please sign in again.");
+    }
+    return res;
+  };
+
+  // Sync login/logout across open tabs when localStorage token changes
   useEffect(() => {
-    fetchSessions();
-  }, []);
+    const handleStorageChange = (e) => {
+      if (e.key !== null && e.key !== AUTH_TOKEN_KEY) return;
+      if (!e.newValue) {
+        window.localStorage.removeItem(AUTH_TOKEN_KEY);
+        setAuthToken('');
+        setCurrentUser(null);
+        setIsGuest(false);
+        setSessions([]);
+        setActiveSessionId(null);
+        setMessages([]);
+        setInputText('');
+        setAttachedImage(null);
+        setAuthNotice("Your session expired. Please sign in again.");
+        setSessionExpired(true);
+      } else if (e.newValue !== authToken) {
+        setAuthToken(e.newValue);
+        setCurrentUser(null);
+        setIsGuest(false);
+        setAuthNotice('');
+        setSessionExpired(false);
+      }
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, [authToken]);
+
+  // Validate stored auth token on mount
+  useEffect(() => {
+    if (!authToken) {
+      setIsAuthChecking(false);
+      return;
+    }
+    if (currentUser) {
+      setIsAuthChecking(false);
+      return;
+    }
+
+    let active = true;
+    setIsAuthChecking(true);
+    fetch(`${API_BASE}/auth/me`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error('Session expired');
+        }
+        const user = await res.json();
+        if (active) {
+          setCurrentUser(user);
+          setSessionExpired(false);
+          setAuthNotice('');
+        }
+      })
+      .catch(() => {
+        if (active) {
+          window.localStorage.removeItem(AUTH_TOKEN_KEY);
+          setAuthToken('');
+          setCurrentUser(null);
+          setIsGuest(false);
+          setAuthNotice("Your session expired. Please sign in again.");
+          setSessionExpired(true);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsAuthChecking(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authToken, currentUser]);
+
+  // Fetch all chat sessions when authenticated
+  useEffect(() => {
+    if (authToken && currentUser && !isGuest) {
+      fetchSessions();
+    }
+  }, [authToken, currentUser, isGuest]);
 
   // Fetch messages only when switching active session
   useEffect(() => {
+    if (isGuest) {
+      setIsExportMenuOpen(false);
+      setAttachedImage(null);
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        setSpeakingMsgId(null);
+      }
+      return;
+    }
     if (activeSessionId) {
       if (skipFetchSessionRef.current === activeSessionId) {
         skipFetchSessionRef.current = null;
@@ -550,7 +729,7 @@ export default function App() {
       window.speechSynthesis.cancel();
       setSpeakingMsgId(null);
     }
-  }, [activeSessionId]);
+  }, [activeSessionId, isGuest]);
 
   // Keep system instruction synced with the active session metadata
   useEffect(() => {
@@ -580,8 +759,9 @@ export default function App() {
   }, [inputText]);
 
   const fetchSessions = async () => {
+    if (!authToken || isGuest) return;
     try {
-      const res = await fetch(`${API_BASE}/sessions`);
+      const res = await authFetch(`${API_BASE}/sessions`);
       if (res.ok) {
         const data = await res.json();
         setSessions(data);
@@ -595,8 +775,9 @@ export default function App() {
   };
 
   const fetchMessages = async (sessionId) => {
+    if (!authToken || isGuest) return;
     try {
-      const res = await fetch(`${API_BASE}/sessions/${sessionId}/messages`);
+      const res = await authFetch(`${API_BASE}/sessions/${sessionId}/messages`);
       if (res.ok) {
         const data = await res.json();
         setMessages(data);
@@ -608,8 +789,16 @@ export default function App() {
 
   const handleDeleteSession = async (sessionId, e) => {
     e.stopPropagation();
+    if (isGuest) {
+      setSessions(prev => prev.filter(s => s.id !== sessionId));
+      if (activeSessionId === sessionId) {
+        setActiveSessionId(null);
+        setMessages([]);
+      }
+      return;
+    }
     try {
-      const res = await fetch(`${API_BASE}/sessions/${sessionId}`, {
+      const res = await authFetch(`${API_BASE}/sessions/${sessionId}`, {
         method: 'DELETE'
       });
       if (res.ok) {
@@ -632,6 +821,10 @@ export default function App() {
     const currentImage = attachedImage;
     if (!text.trim() && !currentImage) return;
     if (isSubmittingRef.current || isTyping) return;
+    if (isGuest && currentImage) {
+      setErrorMsg("Please sign in to upload attachments.");
+      return;
+    }
 
     // Lock synchronously before any await so rapid clicks/Enters cannot create duplicate sessions
     isSubmittingRef.current = true;
@@ -642,6 +835,10 @@ export default function App() {
       recognitionRef.current.stop();
       setIsListening(false);
     }
+
+    const previousHistory = messages
+      .filter(m => (m.role === 'user' || m.role === 'model') && m.content)
+      .map(m => ({ role: m.role, content: m.content }));
 
     const userMsgId = Date.now();
     const defaultLabel = currentImage?.isImage ? "Analyze this image" : "Analyze this file";
@@ -661,44 +858,73 @@ export default function App() {
     let targetSessionId = sessionId;
 
     try {
-      if (!targetSessionId) {
-        const sessionRes = await fetch(`${API_BASE}/sessions`, {
+      let response;
+      if (isGuest) {
+        if (!targetSessionId) {
+          const guestSessionId = `guest-${userMsgId}`;
+          const guestTitle = text.length > 30 ? `${text.slice(0, 30)}...` : (text || 'Temporary Chat');
+          const guestSession = {
+            id: guestSessionId,
+            title: guestTitle,
+            system_instruction: tempSystemInstruction || null,
+            created_at: new Date().toISOString(),
+          };
+          targetSessionId = guestSessionId;
+          setSessions([guestSession]);
+          setActiveSessionId(guestSessionId);
+          setIsSettingsOpen(false);
+        }
+
+        response = await fetch(`${API_BASE}/guest/stream`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            title: "New Conversation",
-            system_instruction: tempSystemInstruction || null
-          })
+            prompt: text,
+            model_name: selectedModel,
+            system_instruction: tempSystemInstruction || null,
+            history: previousHistory,
+          }),
         });
-        if (!sessionRes.ok) {
-          throw new Error("Failed to start a new chat session.");
+      } else {
+        if (!targetSessionId) {
+          const sessionRes = await authFetch(`${API_BASE}/sessions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: "New Conversation",
+              system_instruction: tempSystemInstruction || null
+            })
+          });
+          if (!sessionRes.ok) {
+            throw new Error("Failed to start a new chat session.");
+          }
+          const newSession = await sessionRes.json();
+          targetSessionId = newSession.id;
+          skipFetchSessionRef.current = newSession.id;
+          setSessions(prev => [newSession, ...prev]);
+          setActiveSessionId(newSession.id);
+          setIsSettingsOpen(false);
         }
-        const newSession = await sessionRes.json();
-        targetSessionId = newSession.id;
-        skipFetchSessionRef.current = newSession.id;
-        setSessions(prev => [newSession, ...prev]);
-        setActiveSessionId(newSession.id);
-        setIsSettingsOpen(false);
-      }
 
-      const payloadBody = {
-        prompt: text || (currentImage?.isImage ? "Analyze this attached image in detail." : "Analyze this attached file in detail."),
-        model_name: selectedModel
-      };
-
-      if (currentImage) {
-        payloadBody.image = {
-          mime_type: currentImage.mime_type,
-          data: currentImage.data,
-          file_name: currentImage.file?.name || null
+        const payloadBody = {
+          prompt: text || (currentImage?.isImage ? "Analyze this attached image in detail." : "Analyze this attached file in detail."),
+          model_name: selectedModel
         };
-      }
 
-      const response = await fetch(`${API_BASE}/sessions/${targetSessionId}/stream`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payloadBody),
-      });
+        if (currentImage) {
+          payloadBody.image = {
+            mime_type: currentImage.mime_type,
+            data: currentImage.data,
+            file_name: currentImage.file?.name || null
+          };
+        }
+
+        response = await authFetch(`${API_BASE}/sessions/${targetSessionId}/stream`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payloadBody),
+        });
+      }
 
       if (!response.ok) {
         throw new Error("HTTP error " + response.status);
@@ -745,7 +971,9 @@ export default function App() {
         throw new Error("No response received from AI. Please check your GEMINI_API_KEY in backend/.env.");
       }
 
-      fetchSessions();
+      if (!isGuest) {
+        fetchSessions();
+      }
 
     } catch (err) {
       console.error(err);
@@ -837,6 +1065,29 @@ export default function App() {
       );
     }
   };
+
+  if (isAuthChecking) {
+    return (
+      <div className="auth-screen">
+        <div className="auth-loading">
+          <img src={aetherChatLogo} alt="AetherChat" width={36} height={36} />
+          <span>Loading your workspace...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser && !isGuest) {
+    return (
+      <AuthScreen
+        apiBase={API_BASE}
+        onAuthSuccess={handleAuthSuccess}
+        onContinueAsGuest={handleContinueAsGuest}
+        notice={authNotice}
+        sessionExpired={sessionExpired}
+      />
+    );
+  }
 
   return (
     <div className="app-container">
@@ -930,6 +1181,41 @@ export default function App() {
             ))
           )}
         </div>
+
+        <div className="sidebar-user-footer">
+          {currentUser ? (
+            <>
+              <div className="sidebar-user-info">
+                <div className="sidebar-user-avatar">
+                  {(currentUser.name || currentUser.email || 'U').charAt(0).toUpperCase()}
+                </div>
+                <div className="sidebar-user-meta">
+                  <span className="sidebar-user-name">{currentUser.name}</span>
+                  <span className="sidebar-user-email">{currentUser.email}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="sidebar-logout-btn"
+                onClick={() => handleLogout(null, false)}
+                title="Sign out"
+                aria-label="Sign out"
+              >
+                <LogOut size={16} />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="sidebar-signin-btn full-width"
+              onClick={() => handleLogout(null, false)}
+              title="Sign in to save chats and upload files"
+            >
+              <LogIn size={15} />
+              <span>Sign In / Sign Up</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Main Chat Area */}
@@ -943,8 +1229,17 @@ export default function App() {
         {isDraggingFile && (
           <div className="drop-overlay">
             <div className="drop-overlay-card">
-              <Image size={34} />
-              <span>Drop an image, PDF, or text/code file here to attach</span>
+              {isGuest ? (
+                <>
+                  <Lock size={34} />
+                  <span>Please sign in to upload attachments</span>
+                </>
+              ) : (
+                <>
+                  <Image size={34} />
+                  <span>Drop an image, PDF, or text/code file here to attach</span>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -1281,9 +1576,15 @@ export default function App() {
             />
 
             <button
-              className="attach-btn"
-              onClick={() => fileInputRef.current?.click()}
-              title="Attach Image, PDF, or Text/Code File"
+              className={`attach-btn ${isGuest ? 'guest-locked' : ''}`}
+              onClick={() => {
+                if (isGuest) {
+                  setErrorMsg("Please sign in to upload attachments.");
+                  return;
+                }
+                fileInputRef.current?.click();
+              }}
+              title={isGuest ? "Sign in to upload attachments" : "Attach Image, PDF, or Text/Code File"}
               type="button"
             >
               <Paperclip size={16} />
@@ -1308,7 +1609,9 @@ export default function App() {
             </button>
           </div>
           <div className="footer-note">
-            AetherChat can make mistakes. Please verify important information.
+            {isGuest
+              ? "Guest mode: temporary chat (not saved). Sign in to save history and upload files."
+              : "AetherChat can make mistakes. Please verify important information."}
           </div>
         </div>
       </div>
