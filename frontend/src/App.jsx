@@ -6,6 +6,14 @@ import 'katex/dist/katex.min.css';
 import aetherChatLogo from './assets/AetherChat.svg';
 import AuthScreen from './components/AuthScreen.jsx';
 import {
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
+  Button,
+} from '@mui/material';
+import {
   MessageSquare, Plus, Trash2, Settings, Send, Sparkles,
   User, Bot, Check, Copy, X, AlertTriangle, Compass,
   Terminal, ShieldAlert, Cpu, Mic, MicOff, Volume2, VolumeX,
@@ -204,6 +212,9 @@ export default function App() {
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [selectedImageSrc, setSelectedImageSrc] = useState(null);
 
+  // Logout Confirmation Modal state
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+
   // Settings & Prompt states
   const [systemInstruction, setSystemInstruction] = useState('');
   const [tempSystemInstruction, setTempSystemInstruction] = useState('');
@@ -379,7 +390,7 @@ export default function App() {
     setIsImageModalOpen(true);
   };
 
-  // Close image modal on Escape key
+  // Close image modal on Escape key (MUI Dialog handles its own Escape/backdrop close)
   useEffect(() => {
     if (!isImageModalOpen) return;
     const handleEsc = (e) => {
@@ -567,6 +578,7 @@ export default function App() {
     setSearchQuery('');
     setIsExportMenuOpen(false);
     setIsSettingsOpen(false);
+    setIsLogoutModalOpen(false);
     setSystemInstruction('');
     setTempSystemInstruction('');
     setErrorMsg(null);
@@ -1197,7 +1209,7 @@ export default function App() {
               <button
                 type="button"
                 className="sidebar-logout-btn"
-                onClick={() => handleLogout(null, false)}
+                onClick={() => setIsLogoutModalOpen(true)}
                 title="Sign out"
                 aria-label="Sign out"
               >
@@ -1647,6 +1659,95 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Logout Confirmation Modal (MUI Dialog) */}
+      <Dialog
+        open={isLogoutModalOpen}
+        onClose={() => setIsLogoutModalOpen(false)}
+        aria-labelledby="logout-dialog-title"
+        aria-describedby="logout-dialog-description"
+        slotProps={{
+          backdrop: {
+            sx: {
+              backgroundColor: 'rgba(4, 10, 14, 0.78)',
+              backdropFilter: 'blur(8px)',
+            },
+          },
+          paper: {
+            sx: {
+              backgroundColor: '#0d1b22',
+              color: '#f8fafc',
+              border: '1px solid rgba(16, 185, 129, 0.28)',
+              borderRadius: '16px',
+              minWidth: { xs: 'calc(100vw - 32px)', sm: 380 },
+              maxWidth: 420,
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.65)',
+              p: 1,
+            },
+          },
+        }}
+      >
+        <DialogTitle
+          id="logout-dialog-title"
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1.25,
+            fontWeight: 700,
+            fontSize: '1.08rem',
+            color: '#f8fafc',
+            pb: 1,
+          }}
+        >
+          <LogOut size={20} color="#f87171" />
+          Log out of AetherChat?
+        </DialogTitle>
+        <DialogContent sx={{ pb: 2 }}>
+          <DialogContentText
+            id="logout-dialog-description"
+            sx={{ color: '#94a3b8', fontSize: '0.88rem', lineHeight: 1.5 }}
+          >
+            Your saved chats will stay safe in your account. You&apos;ll need to sign in again to access them.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
+          <Button
+            onClick={() => setIsLogoutModalOpen(false)}
+            variant="outlined"
+            sx={{
+              color: '#f8fafc',
+              borderColor: 'rgba(255, 255, 255, 0.14)',
+              textTransform: 'none',
+              fontWeight: 600,
+              borderRadius: '10px',
+              '&:hover': {
+                borderColor: 'rgba(16, 185, 129, 0.5)',
+                backgroundColor: 'rgba(255, 255, 255, 0.06)',
+              },
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={() => handleLogout(null, false)}
+            variant="contained"
+            color="error"
+            autoFocus
+            sx={{
+              textTransform: 'none',
+              fontWeight: 600,
+              borderRadius: '10px',
+              boxShadow: 'none',
+              '&:hover': {
+                backgroundColor: '#dc2626',
+                boxShadow: 'none',
+              },
+            }}
+          >
+            Log Out
+          </Button>
+        </DialogActions>
+      </Dialog>
     </div>
   );
 }
